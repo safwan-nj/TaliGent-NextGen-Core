@@ -1,11 +1,21 @@
 # TaliGent NextGen
 
+<div align="center">
+
+# 🧠 TaliGent NextGen
+
 **English** | [العربية](README.ar.md)
 
+<br>
 
 ![TaliGent NextGen Banner](repository-open-graph-template.png)
 
-TaliGent is a local-first desktop AI agent for Windows. It pairs an async Python backend with an Electron and React glass UI, combining Windows UI Automation, screen vision, scoped file/terminal tools, and a WhatsApp bridge so you can run tasks from your desktop or trigger them remotely from your phone.
+<br>
+
+**TaliGent** is a local-first desktop AI agent for Windows. It pairs an async Python backend with an Electron and React glass UI, combining Windows UI Automation, screen vision, scoped file/terminal tools, and a WhatsApp bridge so you can run tasks from your desktop or trigger them remotely from your phone.
+
+</div>
+
 
 ---
 
