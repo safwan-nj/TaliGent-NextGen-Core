@@ -1,0 +1,23 @@
+bus:
+  host: "127.0.0.1"
+  port: 8765
+
+vision:
+  capture_fps: 30
+  detect_fps: 8
+  max_age_ms: 300
+
+guard:
+  tolerance_px: 5
+  grace_ms: 150
+  resume_hotkey: "ctrl+alt+r"
+  kill_hotkey: "ctrl+alt+q"
+
+llm:
+  base_url: "http://127.0.0.1:1234/v1"
+  model: "qwen2.5-coder-32b-instruct"
+  auto_compact_context: true
+  compact_threshold_steps: 25
+
+tools:
+  blocked_hotkeys: []

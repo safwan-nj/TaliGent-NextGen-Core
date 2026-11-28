@@ -1,0 +1,402 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: 'SFProDisplay-Regular';
+  src: url('/fonts/SFProDisplay-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'SFProDisplay-Regular';
+  src: url('/fonts/SFProDisplay-Regular.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+}
+@font-face {
+  font-family: 'SFProDisplay-Regular';
+  src: url('/fonts/SFProDisplay-Regular.ttf') format('truetype');
+  font-weight: 900;
+  font-style: normal;
+}
+
+:root {
+  --color-shell: #f8fafc;
+  --color-surface: #ffffff;
+  --color-surface-soft: rgba(255,255,255,0.55);
+  --color-panel: #ffffff;
+  --color-panel-strong: #ffffff;
+  --color-text-main: #0f172a;
+  --color-text-soft: #64748b;
+  --color-text-faint: #94a3b8;
+  --color-border-light: #e2e8f0;
+  --color-form-bg: rgba(255,255,255,0.55);
+  --color-brand: #e50075;
+  --color-brand-rgb: 229 0 117;
+  --color-brand-dark: #b8005e;
+  --color-brand-darker: #8f0049;
+  --color-brand-light: #ff4d9e;
+  --color-brand-bg: #fff0f5;
+  --color-brand-bg-rgb: 255 240 245;
+  --color-brand-bg-dark: rgb(229 0 117 / 0.12);
+  --shadow-panel: 0 20px 70px rgba(15, 23, 42, 0.08);
+  --shadow-panel-hover: 0 28px 80px rgba(15, 23, 42, 0.14);
+  --shadow-glass-color: rgba(0, 0, 0, 0.08);
+  --shadow-glass-lg-color: rgba(0, 0, 0, 0.15);
+}
+
+.dark {
+  --color-shell: #0f172a;
+  --color-surface: #1e293b;
+  --color-surface-soft: rgba(255,255,255,0.04);
+  --color-panel: #1e293b;
+  --color-panel-strong: #334155;
+  --color-text-main: #f1f5f9;
+  --color-text-soft: #94a3b8;
+  --color-text-faint: #64748b;
+  --color-border-light: rgba(148, 163, 184, 0.15);
+  --color-form-bg: rgba(255,255,255,0.06);
+  --shadow-panel: 0 20px 70px rgba(0, 0, 0, 0.25);
+  --shadow-panel-hover: 0 28px 80px rgba(0, 0, 0, 0.35);
+  --shadow-glass-color: rgba(0, 0, 0, 0.25);
+  --shadow-glass-lg-color: rgba(0, 0, 0, 0.35);
+}
+
+@layer base {
+  html {
+    font-family: 'SFProDisplay-Regular', system-ui, sans-serif;
+  }
+  body {
+    @apply bg-shell text-textMain antialiased;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply rounded-glass border border-white/60 shadow-glass;
+    backdrop-filter: blur(20px);
+    background: linear-gradient(135deg, rgba(255,255,255,0.55), rgba(255,255,255,0.35));
+  }
+  .dark .glass-card {
+    background: linear-gradient(135deg, rgba(30,41,59,0.65), rgba(30,41,59,0.45));
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .glass-card-strong {
+    @apply rounded-glass border border-white/70 shadow-glassLg;
+    backdrop-filter: blur(25px);
+    background: linear-gradient(135deg, rgba(255,255,255,0.7), rgba(255,255,255,0.5));
+  }
+  .dark .glass-card-strong {
+    background: linear-gradient(135deg, rgba(30,41,59,0.8), rgba(30,41,59,0.6));
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .glass-card-dark {
+    @apply rounded-glass border border-white/30 shadow-glassDark;
+    backdrop-filter: blur(24px);
+    background: rgba(0, 0, 0, 0.25);
+  }
+
+  .glass-card-darker {
+    @apply rounded-glass border border-white/20 shadow-glassDark;
+    backdrop-filter: blur(30px);
+    background: rgba(0, 0, 0, 0.35);
+  }
+
+  .glass-modal {
+    @apply rounded-glassSm border shadow-glassLg;
+    backdrop-filter: blur(30px);
+    border-color: rgba(255, 255, 255, 0.5);
+    background: rgba(255, 255, 255, 0.8);
+  }
+  .dark .glass-modal {
+    background: rgba(15, 23, 42, 0.7);
+    border-color: rgba(148, 163, 184, 0.12);
+  }
+
+  .glass-menu {
+    @apply rounded-glassSm border shadow-glassLg;
+    backdrop-filter: blur(24px);
+    border-color: rgba(255, 255, 255, 0.5);
+    background: rgba(255, 255, 255, 0.92);
+  }
+  .dark .glass-menu {
+    background: rgba(15, 23, 42, 0.96);
+    border-color: rgba(148, 163, 184, 0.1);
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-glassSm bg-brand px-5 py-3 text-sm font-black text-white shadow-sm transition-all duration-200 hover:bg-brandDark active:scale-[0.97] active:bg-brandDarker;
+  }
+
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 32px;
+    padding: 0.75rem 1.25rem;
+    font-size: 0.875rem;
+    font-weight: 900;
+    color: var(--color-text-main);
+    transition: all 0.2s;
+    border: 1px solid var(--color-border-light);
+    background: var(--color-surface-soft);
+    cursor: pointer;
+  }
+  .btn-ghost:hover {
+    background: rgb(var(--color-brand-rgb) / 0.1);
+    color: var(--color-brand);
+  }
+  .btn-ghost:active {
+    transform: scale(0.97);
+  }
+
+  .btn-teal {
+    @apply inline-flex items-center justify-center rounded-glassSm bg-brandTeal px-5 py-3 text-sm font-black text-white shadow-sm transition-all duration-200 hover:opacity-90 active:scale-[0.97];
+  }
+
+  .input-field {
+    @apply w-full rounded-xl border px-4 py-3 text-sm outline-none transition-all duration-200;
+    border-color: var(--color-border-light);
+    background: rgba(255,255,255,0.45);
+    backdrop-filter: blur(20px);
+    color: var(--color-text-main);
+  }
+  .input-field::placeholder {
+    color: var(--color-text-faint);
+  }
+  .input-field:focus {
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 2px rgb(var(--color-brand-rgb) / 0.2);
+  }
+
+  .input-field-glass {
+    @apply w-full rounded-xl border border-white/40 bg-white/15 px-4 py-3 text-sm text-white placeholder:text-white/50 outline-none transition-all duration-200 focus:border-white/70 focus:ring-2 focus:ring-white/20 backdrop-blur-sm;
+  }
+
+  .card-section {
+    border-radius: 32px;
+    border: 1px solid var(--color-border-light);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-panel);
+    padding: 1.25rem 1.5rem;
+  }
+}
+
+@layer utilities {
+  .text-shadow { text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5); }
+  .text-shadow-sm { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
+  .text-shadow-lg { text-shadow: 0 3px 6px rgba(0, 0, 0, 0.6); }
+}
+
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes slideInUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+@keyframes pulse-glow { 0%, 100% { box-shadow: 0 0 8px rgb(var(--color-brand-rgb) / 0.3); } 50% { box-shadow: 0 0 20px rgb(var(--color-brand-rgb) / 0.6); } }
+
+.animate-slide-in { animation: slideIn 0.3s ease-out; }
+.animate-slide-in-up { animation: slideInUp 0.3s ease-out; }
+.animate-fade-in { animation: fadeIn 0.3s ease-out; }
+.animate-pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
+
+/* Dark mode overrides for common utility classes */
+.dark .bg-white { background: var(--color-surface); }
+.dark .bg-white\/90 { background: rgba(30, 41, 59, 0.85); }
+.dark .bg-white\/80 { background: rgba(30, 41, 59, 0.75); }
+.dark .bg-slate-50 { background: var(--color-surface-soft); }
+.dark .bg-slate-100 { background: var(--color-surface-soft); }
+.dark .bg-slate-300 { background: var(--color-panel-strong); }
+.dark .border-slate-100 { border-color: var(--color-border-light); }
+.dark .border-slate-200 { border-color: var(--color-border-light); }
+.dark .text-slate-900 { color: var(--color-text-main); }
+.dark .text-slate-500 { color: var(--color-text-soft); }
+.dark .text-slate-400 { color: var(--color-text-faint); }
+.dark .shadow-panel { box-shadow: var(--shadow-panel); }
+.dark .shadow-sm { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.dark .hover\:bg-slate-100:hover { background: var(--color-surface-soft); }
+.dark .hover\:bg-slate-200:hover { background: var(--color-panel-strong); }
+.dark .hover\:text-slate-700:hover { color: var(--color-text-main); }
+.dark .input-field { background: rgba(255,255,255,0.06); }
+
+/* Dark mode for notification colors */
+.dark .bg-emerald-50 { background: rgba(5, 150, 105, 0.1); }
+.dark .bg-red-50 { background: rgba(239, 68, 68, 0.1); }
+.dark .bg-amber-50 { background: rgba(245, 158, 11, 0.1); }
+.dark .bg-blue-50 { background: rgba(59, 130, 246, 0.1); }
+.dark .border-emerald-200 { border-color: rgba(5, 150, 105, 0.2); }
+.dark .border-red-200 { border-color: rgba(239, 68, 68, 0.2); }
+.dark .border-amber-200 { border-color: rgba(245, 158, 11, 0.2); }
+.dark .border-blue-200 { border-color: rgba(59, 130, 246, 0.2); }
+.dark .text-emerald-800 { color: #6ee7b7; }
+.dark .text-red-800 { color: #fca5a5; }
+.dark .text-amber-800 { color: #fcd34d; }
+.dark .text-blue-800 { color: #93c5fd; }
+.dark .text-emerald-700 { color: #6ee7b7; }
+.dark .text-red-700 { color: #fca5a5; }
+.dark .text-amber-700 { color: #fcd34d; }
+.dark .text-blue-700 { color: #93c5fd; }
+
+/* Dark mode for bottom nav */
+/* Brand opacity utilities (bg-brand/10, border-brand/30, ring-brand/20, from-brand/10,
+   bg-brandBg/30, ...) are generated dynamically by Tailwind from
+   `rgb(var(--color-brand-rgb) / <alpha-value>)` and follow the active brand color.
+   No hardcoded overrides are needed here. */
+
+/* Dark mode — slightly boosted opacity for visibility on dark backgrounds */
+.dark .bg-brand\/10 { background-color: rgb(var(--color-brand-rgb) / 0.15); }
+.dark .bg-brand\/15 { background-color: rgb(var(--color-brand-rgb) / 0.20); }
+.dark .bg-brand\/20 { background-color: rgb(var(--color-brand-rgb) / 0.25); }
+.dark .hover\:bg-brand\/10:hover { background-color: rgb(var(--color-brand-rgb) / 0.15); }
+.dark .hover\:bg-brand\/15:hover { background-color: rgb(var(--color-brand-rgb) / 0.20); }
+.dark .hover\:bg-brand\/20:hover { background-color: rgb(var(--color-brand-rgb) / 0.25); }
+
+/* hover:bg-surfaceSoft override — surfaceSoft in light mode is white-on-white (invisible).
+   This makes it a subtle grey tint in light and subtle white frost in dark,
+   matching what the user expects from Navigation-Nested Menu. */
+html .hover\:bg-surfaceSoft:hover   { background-color: rgba(0, 0, 0, 0.12); }
+html.dark .hover\:bg-surfaceSoft:hover { background-color: rgba(255, 255, 255, 0.08); }
+
+/* Light dropdown panel — white in light mode, dark glass in dark mode */
+.dropdown-panel-light {
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+.dark .dropdown-panel-light {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: rgba(148, 163, 184, 0.1);
+  box-shadow: none;
+}
+
+/* Dropdown option items — glass hover matching Navigation-Nested Menu */
+.dropdown-option-light {
+  color: var(--color-text-main);
+}
+html .dropdown-option-light:hover {
+  background-color: rgba(0, 0, 0, 0.12);
+}
+html.dark .dropdown-option-light:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+.dropdown-option-light.dropdown-option-active {
+  background-color: var(--color-brand-bg);
+  color: var(--color-brand);
+  font-weight: 900;
+}
+.dark .dropdown-option-light.dropdown-option-active {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: var(--color-brand);
+  font-weight: 900;
+}
+.dropdown-option-dark {
+  color: rgba(255, 255, 255, 0.8);
+}
+.dropdown-option-dark:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+.dropdown-option-dark.dropdown-option-active {
+  background-color: rgba(255, 255, 255, 0.10);
+  color: var(--color-brand);
+  font-weight: 900;
+}
+
+/* Dark mode for tabs */
+.dark .bg-gray-200 { background: var(--color-panel-strong); }
+
+/* DataGrid glass background */
+.datagrid-glass {
+  position: relative;
+  z-index: 1;
+  background: rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 32px;
+}
+.dark .datagrid-glass {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: rgba(148, 163, 184, 0.1);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.datagrid-inner {
+  border-radius: 32px;
+  background: inherit;
+}
+.dark .datagrid-inner {
+  background: rgba(15, 23, 42, 0.35);
+}
+
+/* Rounded table corner cells */
+.datagrid-glass thead tr:first-child th:first-child {
+  border-top-left-radius: 20px;
+}
+.datagrid-glass thead tr:first-child th:last-child {
+  border-top-right-radius: 20px;
+}
+.datagrid-glass tbody:last-child tr:last-child td:first-child {
+  border-bottom-left-radius: 20px;
+}
+.datagrid-glass tbody:last-child tr:last-child td:last-child {
+  border-bottom-right-radius: 20px;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--color-brand-rgb) / 0.4);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.15);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--color-brand-rgb) / 0.3);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* Convex top bridge for stacked glass frames — fills concave gap from frame above */
+.glass-convex-top {
+  position: relative;
+}
+.glass-convex-top::before {
+  content: '';
+  position: absolute;
+  top: -16px;
+  left: 0;
+  right: 0;
+  height: 16px;
+  background: transparent;
+  backdrop-filter: blur(48px);
+  -webkit-backdrop-filter: blur(48px);
+  mask: linear-gradient(to bottom, transparent 0%, #000 100%);
+  -webkit-mask: linear-gradient(to bottom, transparent 0%, #000 100%);
+  border-radius: 0 0 16px 16px;
+  pointer-events: none;
+  z-index: 1;
+}

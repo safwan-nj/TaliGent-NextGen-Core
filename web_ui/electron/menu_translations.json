@@ -1,0 +1,47 @@
+{
+  "en": {
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select All",
+    "hideChatWindow": "Hide Chat Window",
+    "showChatWindow": "Show Chat Window",
+    "newChat": "New Conversation",
+    "assistantStudio": "Assistant & Theme Studio",
+    "settingsAndProviders": "Settings & AI Providers",
+    "pinDropletOnTop": "Keep Assistant Always on Top",
+    "quitAll": "Exit TaliGent Completely"
+  },
+  "ar": {
+    "undo": "تراجع",
+    "redo": "إعادة",
+    "cut": "قص",
+    "copy": "نسخ",
+    "paste": "لصق",
+    "selectAll": "تحديد الكل",
+    "hideChatWindow": "إخفاء نافذة المحادثة",
+    "showChatWindow": "إظهار نافذة المحادثة",
+    "newChat": "محادثة جديدة",
+    "assistantStudio": "استوديو الشخصيات والثيم",
+    "settingsAndProviders": "الإعدادات ومزودات الذكاء",
+    "pinDropletOnTop": "تثبيت المساعد دائماً بالأعلى",
+    "quitAll": "إنهاء TaliGent بالكامل"
+  },
+  "de": {
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "cut": "Ausschneiden",
+    "copy": "Kopieren",
+    "paste": "Einfügen",
+    "selectAll": "Alles auswählen",
+    "hideChatWindow": "Chat-Fenster ausblenden",
+    "showChatWindow": "Chat-Fenster anzeigen",
+    "newChat": "Neues Gespräch",
+    "assistantStudio": "Assistenten- & Design-Studio",
+    "settingsAndProviders": "Einstellungen & KI-Anbieter",
+    "pinDropletOnTop": "Assistenten immer im Vordergrund",
+    "quitAll": "TaliGent vollständig beenden"
+  }
+}

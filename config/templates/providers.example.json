@@ -1,0 +1,33 @@
+{
+  "active_provider_id": "lm_studio",
+  "auto_compact_context": true,
+  "providers": [
+    {
+      "id": "lm_studio",
+      "name": "LM Studio Local",
+      "type": "lm_studio",
+      "base_url": "http://127.0.0.1:1234/v1",
+      "api_key": "",
+      "default_model": "qwen2.5-coder-32b-instruct",
+      "is_active": true
+    },
+    {
+      "id": "ollama",
+      "name": "Ollama Local",
+      "type": "custom",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "api_key": "",
+      "default_model": "qwen2.5-coder:32b",
+      "is_active": false
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI Official",
+      "type": "openai",
+      "base_url": "https://api.openai.com/v1",
+      "api_key": "",
+      "default_model": "gpt-4o",
+      "is_active": false
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "whatsapp": {
+    "enabled": false,
+    "mode": "self-chat",
+    "allowed_users": [],
+    "forward_to_engine": true,
+    "auto_connect": false,
+    "session_timeout": 3600,
+    "activation_keywords": [],
+    "response_header": "🤖 TaliGent",
+    "voice_mode": "fast",
+    "voice_sample": "default_arabic.wav",
+    "voice_speed": 1.0,
+    "voice_temperature": 0.3,
+    "voice_gender": "male",
+    "edge_voice_id": "ar-JO-TaimNeural",
+    "edge_voice_id_en": "en-US-AndrewMultilingualNeural",
+    "edge_voice_id_de": "de-DE-FlorianMultilingualNeural",
+    "eleven_voice_id": "TX3LPaxmHKxFdv7VOQHJ",
+    "eleven_api_key": ""
+  },
+  "telegram": {
+    "enabled": false,
+    "bot_token": "",
+    "allowed_chats": [],
+    "polling_interval": 1.0
+  }
+}

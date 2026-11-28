@@ -1,0 +1,79 @@
+# =====================================================================
+# TaliGent-NextGen (Open-Core Public Repository .gitignore)
+# =====================================================================
+
+# 1. Private Vault & Modular Pro Extensions (Never push to public Core)
+_local_private_vault/
+pro_extensions/
+
+# 2. Personal Runtime Configs, Sessions, API Keys & Databases
+.env
+.env.*
+.taligent/
+data/connectors_config.json
+data/providers.json
+data/sessions.json
+data/memory.json
+data/assistants.json
+data/calibration.json
+data/report_data.json
+data/taligent_brain.db
+data/taligent_brain.db-wal
+data/taligent_brain.db-shm
+data/brain_skills_cache/
+data/user_profile/
+data/whatsapp_media/
+data/whatsapp_auth/
+data/comfyui_outputs/
+data/temp/
+data/llm_trace.jsonl
+data/*.log
+
+# 3. Private Voice Samples, XTTS-v2 Checkpoints & Voice Studio Runtime Data
+data/voices/*.wav
+data/voices/*.mp3
+data/voices/*.ogg
+data/voices/*.flac
+data/voices/*.m4a
+data/voices_env/
+voice_studio/data/
+voice_studio/outputs/
+voice_studio/samples/
+
+# 4. Python Cache & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.spec
+.venv/
+venv/
+env/
+
+# 5. Node, Electron & Frontend Build Artifacts
+node_modules/
+web_ui/node_modules/
+web_ui/dist/
+connectors/whatsapp/bridge/node_modules/
+package-lock.json
+
+# 6. Build, Release & Portable Runtime Bundles
+build/
+dist/
+dist_release/
+runtime/
+$extractDir/
+*.exe
+*.rar
+*.7z
+*.zip
+
+# 7. IDE, Logs & OS Metadata
+.vscode/
+.idea/
+*.log
+*.tmp
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store

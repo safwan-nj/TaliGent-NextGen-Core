@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "taligent-voice-studio": {
+      "command": "python",
+      "args": [
+        "<PATH_TO_TALIGENT>/voice_studio/mcp_server.py"
+      ]
+    }
+  }
+}

@@ -1,0 +1,9 @@
+export { default as DataGridPage } from './DataGridPage';
+export { default as FormsPage } from './FormsPage';
+export { default as CardsPage } from './CardsPage';
+export { default as ModalsPage } from './ModalsPage';
+export { default as ChartsPage } from './ChartsPage';
+export { default as HeadersPage } from './HeadersPage';
+export { default as NavigationPage } from './NavigationPage';
+export { default as NotificationsPage } from './NotificationsPage';
+export { default as MobilePage } from './MobilePage';

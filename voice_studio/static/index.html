@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaliGent Voice Studio — استوديو توليد الصوت</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div class="win7-glass">
+      <!-- Authentic Aero Glass Titlebar -->
+      <header class="win7-titlebar">
+        <div class="brand-badge">
+          <div class="brand-orb" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title" data-i18n="appTitle">TaliGent Voice Studio</h1>
+            <p class="brand-sub" data-i18n="appSubtitle">بيئة مستقلة لتوليد واستنساخ الصوت — Aero Glass Edition</p>
+          </div>
+        </div>
+
+        <div class="titlebar-controls">
+          <div class="status-pills" id="statusPills">
+            <span class="pill" id="pillEdge"><span class="pill-dot"></span>Edge TTS</span>
+            <span class="pill" id="pillEleven"><span class="pill-dot"></span>ElevenLabs</span>
+            <span class="pill" id="pillClone"><span class="pill-dot"></span>Voice Clone</span>
+            <span class="pill" id="pillCompute"><span class="pill-dot"></span>CPU</span>
+          </div>
+
+          <div class="theme-swatches" id="themeSwatches" title="Theme Color"></div>
+
+          <button type="button" class="lang-btn" id="langToggleBtn">EN</button>
+        </div>
+      </header>
+
+      <!-- Studio Body -->
+      <div class="win7-body-container studio-grid">
+        <main class="studio-main">
+          <!-- Engine Selector Tabs -->
+          <div class="engine-tabs" role="tablist">
+            <button type="button" class="engine-tab active" data-engine="edge">
+              <span class="engine-tab-title">Edge TTS</span>
+              <span class="engine-tab-sub" data-i18n="edgeSub">أصوات عصبية سريعة ومجانية</span>
+            </button>
+            <button type="button" class="engine-tab" data-engine="elevenlabs">
+              <span class="engine-tab-title">ElevenLabs HD <span id="proBadgeEleven" class="pro-pill hidden">PRO</span></span>
+              <span class="engine-tab-sub" data-i18n="elevenSub">جودة احترافية عالية الواقعية</span>
+            </button>
+            <button type="button" class="engine-tab" data-engine="clone">
+              <span class="engine-tab-title"><span data-i18n="cloneTitle">استنساخ الصوت (XTTS v2)</span> <span id="proBadgeClone" class="pro-pill hidden">PRO</span></span>
+              <span class="engine-tab-sub" data-i18n="cloneSub">تقليد صوت محلي من عينة WAV</span>
+            </button>
+          </div>
+
+          <!-- Pro Feature Gate Banner (Shown in Core Edition when selecting ElevenLabs or XTTS) -->
+          <div id="proGateBanner" class="pro-gate-banner hidden" role="status">
+            <span class="pro-pill">PRO</span>
+            <span id="proGateText">هذه الميزة جزء من حزمة TaliGent Pro. استمتع بأصوات Edge TTS العصبية السريعة والمتعددة اللغات مجاناً بالكامل!</span>
+          </div>
+
+          <!-- Error Banner -->
+          <div id="errorBanner" class="error-banner" role="alert"></div>
+
+          <!-- Engine Configuration & Voice Picker Card -->
+          <section class="glass-card">
+            <div class="card-head">
+              <h2 class="card-title" id="voicePanelTitle" data-i18n="voiceSettings">اختيار الصوت وضبط المحرك</h2>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <button type="button" class="btn btn-icon" id="refreshVoicesBtn" data-i18n="refreshVoices">تحديث القائمة</button>
+              </div>
+            </div>
+
+            <!-- Edge Controls -->
+            <div id="controlsEdge" class="controls-row">
+              <div class="field">
+                <label><span data-i18n="speedLabel">السرعة</span><span id="edgeRateVal">0%</span></label>
+                <input type="range" id="edgeRate" min="-50" max="100" step="5" value="0" />
+              </div>
+              <div class="field">
+                <label><span data-i18n="pitchLabel">طبقة الصوت</span><span id="edgePitchVal">0Hz</span></label>
+                <input type="range" id="edgePitch" min="-50" max="50" step="2" value="0" />
+              </div>
+              <label class="mixed-toggle" for="edgeAutoMixed">
+                <input type="checkbox" id="edgeAutoMixed" checked />
+                <span data-i18n="edgeAutoMixedLabel">نطق تلقائي متعدد اللغات (تبديل ذكي بين العربية والإنكليزية والألمانية)</span>
+              </label>
+            </div>
+
+            <!-- ElevenLabs Controls -->
+            <div id="controlsEleven" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+              <div class="controls-row">
+                <div class="field">
+                  <label>
+                    <span data-i18n="elevenKeyLabel">مفتاح ElevenLabs API</span>
+                    <span id="elevenKeyStatus" style="font-size:0.68rem;"></span>
+                  </label>
+                  <div style="display:flex; gap:6px;">
+                    <input type="password" id="elevenKeyInput" class="input" placeholder="xi-api-key..." />
+                    <button type="button" class="btn btn-icon" id="saveElevenKeyBtn" data-i18n="saveBtn">حفظ</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label><span data-i18n="modelLabel">النموذج</span></label>
+                  <select id="elevenModel" class="select">
+                    <option value="eleven_multilingual_v2">eleven_multilingual_v2</option>
+                    <option value="eleven_turbo_v2_5">eleven_turbo_v2_5</option>
+                    <option value="eleven_flash_v2_5">eleven_flash_v2_5</option>
+                  </select>
+                </div>
+              </div>
+              <div class="controls-row">
+                <div class="field">
+                  <label><span data-i18n="stabilityLabel">الثبات (Stability)</span><span id="elevenStabVal">0.50</span></label>
+                  <input type="range" id="elevenStability" min="0" max="1" step="0.05" value="0.50" />
+                </div>
+                <div class="field">
+                  <label><span data-i18n="similarityLabel">التطابق (Similarity)</span><span id="elevenSimVal">0.75</span></label>
+                  <input type="range" id="elevenSimilarity" min="0" max="1" step="0.05" value="0.75" />
+                </div>
+                <div class="field">
+                  <label><span data-i18n="styleLabel">الأسلوب (Style)</span><span id="elevenStyleVal">0.00</span></label>
+                  <input type="range" id="elevenStyle" min="0" max="1" step="0.05" value="0.00" />
+                </div>
+                <div class="field">
+                  <label><span data-i18n="speedLabel">السرعة</span><span id="elevenSpeedVal">1.00</span></label>
+                  <input type="range" id="elevenSpeed" min="0.7" max="1.2" step="0.05" value="1.00" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Voice Cloning Controls -->
+            <div id="controlsClone" class="hidden" style="display:flex; flex-direction:column; gap:10px;">
+              <div class="controls-row">
+                <div class="field">
+                  <label><span data-i18n="cloneLangLabel">لغة النطق</span></label>
+                  <select id="cloneLang" class="select">
+                    <option value="ar">العربية (ar)</option>
+                    <option value="en">English (en)</option>
+                    <option value="de">Deutsch (de)</option>
+                    <option value="fr">Français (fr)</option>
+                    <option value="es">Español (es)</option>
+                    <option value="tr">Türkçe (tr)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label><span data-i18n="cloneDeviceLabel">المعالج (GPU/CPU)</span></label>
+                  <select id="cloneDevice" class="select">
+                    <option value="auto" data-i18n="deviceAuto">تلقائي (كرت الشاشة ثم المعالج)</option>
+                    <option value="cuda" data-i18n="deviceCuda">كرت الشاشة (GPU / CUDA)</option>
+                    <option value="cpu" data-i18n="deviceCpu">المعالج (CPU)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label><span data-i18n="tempLabel">الحرارة (Temperature)</span><span id="cloneTempVal">0.30</span></label>
+                  <input type="range" id="cloneTemp" min="0.05" max="1.0" step="0.05" value="0.30" />
+                </div>
+                <div class="field">
+                  <label><span data-i18n="speedLabel">السرعة</span><span id="cloneSpeedVal">1.15</span></label>
+                  <input type="range" id="cloneSpeed" min="0.6" max="1.6" step="0.05" value="1.15" />
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="file" id="sampleFileInput" accept=".wav,.mp3,.ogg,.flac,.m4a" class="hidden" />
+                <button type="button" class="btn" id="uploadSampleBtn" data-i18n="uploadSampleBtn">رفع عينة صوتية (.wav)</button>
+                <button type="button" class="btn" id="previewSampleBtn" data-i18n="previewSampleBtn">استماع للعينة المختارة</button>
+              </div>
+            </div>
+
+            <!-- Voice Search & Filter + Selector Grid -->
+            <div class="voice-toolbar">
+              <input type="text" id="voiceSearchInput" class="input" placeholder="ابحث عن صوت..." />
+              <select id="voiceLangFilter" class="select">
+                <option value="all" data-i18n="allLangs">كل اللغات</option>
+                <option value="ar" selected>العربية (Arabic)</option>
+                <option value="en">English</option>
+                <option value="de">Deutsch</option>
+              </select>
+            </div>
+            <div id="voiceList" class="voice-list"></div>
+            <audio id="samplePreviewAudio" controls class="hidden" style="height:34px; width:100%; margin-top:8px;"></audio>
+          </section>
+
+          <!-- Script Input Card -->
+          <section class="glass-card">
+            <div class="card-head">
+              <h2 class="card-title" data-i18n="scriptTitle">النص المراد تحويله إلى صوت</h2>
+              <span id="textStats" style="font-size:0.74rem; color:var(--color-text-soft);">0 حرف</span>
+            </div>
+
+            <textarea id="scriptInput" class="textarea" placeholder="اكتب النص هنا لتحويله إلى صوت احترافي..."></textarea>
+
+            <div class="script-footer">
+              <div class="preset-row" id="presetRow">
+                <button type="button" class="preset-chip" data-preset="ar_egy" data-i18n="presetEgy">مصري علمي</button>
+                <button type="button" class="preset-chip" data-preset="ar_syr" data-i18n="presetSyr">سوري علمي</button>
+                <button type="button" class="preset-chip" data-preset="ar_msa" data-i18n="presetMsa">فصحى وثائقية</button>
+                <button type="button" class="preset-chip" data-preset="en" data-i18n="presetEn">English Sample</button>
+                <button type="button" class="preset-chip" data-preset="de" data-i18n="presetDe">Deutsch Probe</button>
+              </div>
+
+              <button type="button" id="synthesizeBtn" class="btn btn-primary">
+                <span id="synthBtnText" data-i18n="generateBtn">توليد الصوت</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Active Audio Output Player -->
+          <section id="playerCard" class="glass-card player-card hidden">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title" id="playerTitle">المقطع المولّد</h2>
+                <p id="playerMeta" style="margin:2px 0 0; font-size:0.74rem; color:var(--color-text-soft);"></p>
+              </div>
+              <a id="downloadClipLink" class="btn" download data-i18n="downloadBtn">تحميل الملف</a>
+            </div>
+            <audio id="mainAudio" controls></audio>
+          </section>
+        </main>
+
+        <!-- History Drawer -->
+        <aside class="studio-sidebar">
+          <div class="sidebar-head">
+            <h2 class="card-title" style="margin:0;" data-i18n="historyTitle">سجل المقاطع الصوتية</h2>
+            <span class="pill" id="historyCount">0</span>
+          </div>
+          <div id="historyList" class="sidebar-list"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

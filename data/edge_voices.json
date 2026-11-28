@@ -1,0 +1,536 @@
+[
+  {
+    "id": "ar-DZ-AminaNeural",
+    "name": "Microsoft Amina Online (Natural) - Arabic (Algeria)",
+    "gender": "Female",
+    "locale": "ar-DZ"
+  },
+  {
+    "id": "ar-DZ-IsmaelNeural",
+    "name": "Microsoft Ismael Online (Natural) - Arabic (Algeria)",
+    "gender": "Male",
+    "locale": "ar-DZ"
+  },
+  {
+    "id": "ar-BH-AliNeural",
+    "name": "Microsoft Ali Online (Natural) - Arabic (Bahrain)",
+    "gender": "Male",
+    "locale": "ar-BH"
+  },
+  {
+    "id": "ar-BH-LailaNeural",
+    "name": "Microsoft Laila Online (Natural) - Arabic (Bahrain)",
+    "gender": "Female",
+    "locale": "ar-BH"
+  },
+  {
+    "id": "ar-EG-SalmaNeural",
+    "name": "Microsoft Salma Online (Natural) - Arabic (Egypt)",
+    "gender": "Female",
+    "locale": "ar-EG"
+  },
+  {
+    "id": "ar-EG-ShakirNeural",
+    "name": "Microsoft Shakir Online (Natural) - Arabic (Egypt)",
+    "gender": "Male",
+    "locale": "ar-EG"
+  },
+  {
+    "id": "ar-IQ-BasselNeural",
+    "name": "Microsoft Bassel Online (Natural) - Arabic (Iraq)",
+    "gender": "Male",
+    "locale": "ar-IQ"
+  },
+  {
+    "id": "ar-IQ-RanaNeural",
+    "name": "Microsoft Rana Online (Natural) - Arabic (Iraq)",
+    "gender": "Female",
+    "locale": "ar-IQ"
+  },
+  {
+    "id": "ar-JO-SanaNeural",
+    "name": "Microsoft Sana Online (Natural) - Arabic (Jordan)",
+    "gender": "Female",
+    "locale": "ar-JO"
+  },
+  {
+    "id": "ar-JO-TaimNeural",
+    "name": "Microsoft Taim Online (Natural) - Arabic (Jordan)",
+    "gender": "Male",
+    "locale": "ar-JO"
+  },
+  {
+    "id": "ar-KW-FahedNeural",
+    "name": "Microsoft Fahed Online (Natural) - Arabic (Kuwait)",
+    "gender": "Male",
+    "locale": "ar-KW"
+  },
+  {
+    "id": "ar-KW-NouraNeural",
+    "name": "Microsoft Noura Online (Natural) - Arabic (Kuwait)",
+    "gender": "Female",
+    "locale": "ar-KW"
+  },
+  {
+    "id": "ar-LB-LaylaNeural",
+    "name": "Microsoft Layla Online (Natural) - Arabic (Lebanon)",
+    "gender": "Female",
+    "locale": "ar-LB"
+  },
+  {
+    "id": "ar-LB-RamiNeural",
+    "name": "Microsoft Rami Online (Natural) - Arabic (Lebanon)",
+    "gender": "Male",
+    "locale": "ar-LB"
+  },
+  {
+    "id": "ar-LY-ImanNeural",
+    "name": "Microsoft Iman Online (Natural) - Arabic (Libya)",
+    "gender": "Female",
+    "locale": "ar-LY"
+  },
+  {
+    "id": "ar-LY-OmarNeural",
+    "name": "Microsoft Omar Online (Natural) - Arabic (Libya)",
+    "gender": "Male",
+    "locale": "ar-LY"
+  },
+  {
+    "id": "ar-MA-JamalNeural",
+    "name": "Microsoft Jamal Online (Natural) - Arabic (Morocco)",
+    "gender": "Male",
+    "locale": "ar-MA"
+  },
+  {
+    "id": "ar-MA-MounaNeural",
+    "name": "Microsoft Mouna Online (Natural) - Arabic (Morocco)",
+    "gender": "Female",
+    "locale": "ar-MA"
+  },
+  {
+    "id": "ar-OM-AbdullahNeural",
+    "name": "Microsoft Abdullah Online (Natural) - Arabic (Oman)",
+    "gender": "Male",
+    "locale": "ar-OM"
+  },
+  {
+    "id": "ar-OM-AyshaNeural",
+    "name": "Microsoft Aysha Online (Natural) - Arabic (Oman)",
+    "gender": "Female",
+    "locale": "ar-OM"
+  },
+  {
+    "id": "ar-QA-AmalNeural",
+    "name": "Microsoft Amal Online (Natural) - Arabic (Qatar)",
+    "gender": "Female",
+    "locale": "ar-QA"
+  },
+  {
+    "id": "ar-QA-MoazNeural",
+    "name": "Microsoft Moaz Online (Natural) - Arabic (Qatar)",
+    "gender": "Male",
+    "locale": "ar-QA"
+  },
+  {
+    "id": "ar-SA-HamedNeural",
+    "name": "Microsoft Hamed Online (Natural) - Arabic (Saudi Arabia)",
+    "gender": "Male",
+    "locale": "ar-SA"
+  },
+  {
+    "id": "ar-SA-ZariyahNeural",
+    "name": "Microsoft Zariyah Online (Natural) - Arabic (Saudi Arabia)",
+    "gender": "Female",
+    "locale": "ar-SA"
+  },
+  {
+    "id": "ar-SY-AmanyNeural",
+    "name": "Microsoft Amany Online (Natural) - Arabic (Syria)",
+    "gender": "Female",
+    "locale": "ar-SY"
+  },
+  {
+    "id": "ar-SY-LaithNeural",
+    "name": "Microsoft Laith Online (Natural) - Arabic (Syria)",
+    "gender": "Male",
+    "locale": "ar-SY"
+  },
+  {
+    "id": "ar-TN-HediNeural",
+    "name": "Microsoft Hedi Online (Natural) - Arabic (Tunisia)",
+    "gender": "Male",
+    "locale": "ar-TN"
+  },
+  {
+    "id": "ar-TN-ReemNeural",
+    "name": "Microsoft Reem Online (Natural) - Arabic (Tunisia)",
+    "gender": "Female",
+    "locale": "ar-TN"
+  },
+  {
+    "id": "ar-AE-FatimaNeural",
+    "name": "Microsoft Fatima Online (Natural) - Arabic (United Arab Emirates)",
+    "gender": "Female",
+    "locale": "ar-AE"
+  },
+  {
+    "id": "ar-AE-HamdanNeural",
+    "name": "Microsoft Hamdan Online (Natural) - Arabic (United Arab Emirates)",
+    "gender": "Male",
+    "locale": "ar-AE"
+  },
+  {
+    "id": "ar-YE-MaryamNeural",
+    "name": "Microsoft Maryam Online (Natural) - Arabic (Yemen)",
+    "gender": "Female",
+    "locale": "ar-YE"
+  },
+  {
+    "id": "ar-YE-SalehNeural",
+    "name": "Microsoft Saleh Online (Natural) - Arabic (Yemen)",
+    "gender": "Male",
+    "locale": "ar-YE"
+  },
+  {
+    "id": "en-AU-WilliamMultilingualNeural",
+    "name": "Microsoft WilliamMultilingual Online (Natural) - English (Australia)",
+    "gender": "Male",
+    "locale": "en-AU"
+  },
+  {
+    "id": "en-AU-NatashaNeural",
+    "name": "Microsoft Natasha Online (Natural) - English (Australia)",
+    "gender": "Female",
+    "locale": "en-AU"
+  },
+  {
+    "id": "en-CA-ClaraNeural",
+    "name": "Microsoft Clara Online (Natural) - English (Canada)",
+    "gender": "Female",
+    "locale": "en-CA"
+  },
+  {
+    "id": "en-CA-LiamNeural",
+    "name": "Microsoft Liam Online (Natural) - English (Canada)",
+    "gender": "Male",
+    "locale": "en-CA"
+  },
+  {
+    "id": "en-HK-YanNeural",
+    "name": "Microsoft Yan Online (Natural) - English (Hong Kong SAR)",
+    "gender": "Female",
+    "locale": "en-HK"
+  },
+  {
+    "id": "en-HK-SamNeural",
+    "name": "Microsoft Sam Online (Natural) - English (Hongkong)",
+    "gender": "Male",
+    "locale": "en-HK"
+  },
+  {
+    "id": "en-IN-NeerjaExpressiveNeural",
+    "name": "Microsoft Neerja Online (Natural) - English (India) (Preview)",
+    "gender": "Female",
+    "locale": "en-IN"
+  },
+  {
+    "id": "en-IN-NeerjaNeural",
+    "name": "Microsoft Neerja Online (Natural) - English (India)",
+    "gender": "Female",
+    "locale": "en-IN"
+  },
+  {
+    "id": "en-IN-PrabhatNeural",
+    "name": "Microsoft Prabhat Online (Natural) - English (India)",
+    "gender": "Male",
+    "locale": "en-IN"
+  },
+  {
+    "id": "en-IE-ConnorNeural",
+    "name": "Microsoft Connor Online (Natural) - English (Ireland)",
+    "gender": "Male",
+    "locale": "en-IE"
+  },
+  {
+    "id": "en-IE-EmilyNeural",
+    "name": "Microsoft Emily Online (Natural) - English (Ireland)",
+    "gender": "Female",
+    "locale": "en-IE"
+  },
+  {
+    "id": "en-KE-AsiliaNeural",
+    "name": "Microsoft Asilia Online (Natural) - English (Kenya)",
+    "gender": "Female",
+    "locale": "en-KE"
+  },
+  {
+    "id": "en-KE-ChilembaNeural",
+    "name": "Microsoft Chilemba Online (Natural) - English (Kenya)",
+    "gender": "Male",
+    "locale": "en-KE"
+  },
+  {
+    "id": "en-NZ-MitchellNeural",
+    "name": "Microsoft Mitchell Online (Natural) - English (New Zealand)",
+    "gender": "Male",
+    "locale": "en-NZ"
+  },
+  {
+    "id": "en-NZ-MollyNeural",
+    "name": "Microsoft Molly Online (Natural) - English (New Zealand)",
+    "gender": "Female",
+    "locale": "en-NZ"
+  },
+  {
+    "id": "en-NG-AbeoNeural",
+    "name": "Microsoft Abeo Online (Natural) - English (Nigeria)",
+    "gender": "Male",
+    "locale": "en-NG"
+  },
+  {
+    "id": "en-NG-EzinneNeural",
+    "name": "Microsoft Ezinne Online (Natural) - English (Nigeria)",
+    "gender": "Female",
+    "locale": "en-NG"
+  },
+  {
+    "id": "en-PH-JamesNeural",
+    "name": "Microsoft James Online (Natural) - English (Philippines)",
+    "gender": "Male",
+    "locale": "en-PH"
+  },
+  {
+    "id": "en-PH-RosaNeural",
+    "name": "Microsoft Rosa Online (Natural) - English (Philippines)",
+    "gender": "Female",
+    "locale": "en-PH"
+  },
+  {
+    "id": "en-US-AvaNeural",
+    "name": "Microsoft Ava Online (Natural) - English (United States)",
+    "gender": "Female",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-AndrewNeural",
+    "name": "Microsoft Andrew Online (Natural) - English (United States)",
+    "gender": "Male",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-EmmaNeural",
+    "name": "Microsoft Emma Online (Natural) - English (United States)",
+    "gender": "Female",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-BrianNeural",
+    "name": "Microsoft Brian Online (Natural) - English (United States)",
+    "gender": "Male",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-SG-LunaNeural",
+    "name": "Microsoft Luna Online (Natural) - English (Singapore)",
+    "gender": "Female",
+    "locale": "en-SG"
+  },
+  {
+    "id": "en-SG-WayneNeural",
+    "name": "Microsoft Wayne Online (Natural) - English (Singapore)",
+    "gender": "Male",
+    "locale": "en-SG"
+  },
+  {
+    "id": "en-ZA-LeahNeural",
+    "name": "Microsoft Leah Online (Natural) - English (South Africa)",
+    "gender": "Female",
+    "locale": "en-ZA"
+  },
+  {
+    "id": "en-ZA-LukeNeural",
+    "name": "Microsoft Luke Online (Natural) - English (South Africa)",
+    "gender": "Male",
+    "locale": "en-ZA"
+  },
+  {
+    "id": "en-TZ-ElimuNeural",
+    "name": "Microsoft Elimu Online (Natural) - English (Tanzania)",
+    "gender": "Male",
+    "locale": "en-TZ"
+  },
+  {
+    "id": "en-TZ-ImaniNeural",
+    "name": "Microsoft Imani Online (Natural) - English (Tanzania)",
+    "gender": "Female",
+    "locale": "en-TZ"
+  },
+  {
+    "id": "en-GB-LibbyNeural",
+    "name": "Microsoft Libby Online (Natural) - English (United Kingdom)",
+    "gender": "Female",
+    "locale": "en-GB"
+  },
+  {
+    "id": "en-GB-MaisieNeural",
+    "name": "Microsoft Maisie Online (Natural) - English (United Kingdom)",
+    "gender": "Female",
+    "locale": "en-GB"
+  },
+  {
+    "id": "en-GB-RyanNeural",
+    "name": "Microsoft Ryan Online (Natural) - English (United Kingdom)",
+    "gender": "Male",
+    "locale": "en-GB"
+  },
+  {
+    "id": "en-GB-SoniaNeural",
+    "name": "Microsoft Sonia Online (Natural) - English (United Kingdom)",
+    "gender": "Female",
+    "locale": "en-GB"
+  },
+  {
+    "id": "en-GB-ThomasNeural",
+    "name": "Microsoft Thomas Online (Natural) - English (United Kingdom)",
+    "gender": "Male",
+    "locale": "en-GB"
+  },
+  {
+    "id": "en-US-AnaNeural",
+    "name": "Microsoft Ana Online (Natural) - English (United States)",
+    "gender": "Female",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-AndrewMultilingualNeural",
+    "name": "Microsoft AndrewMultilingual Online (Natural) - English (United States)",
+    "gender": "Male",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-AriaNeural",
+    "name": "Microsoft Aria Online (Natural) - English (United States)",
+    "gender": "Female",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-AvaMultilingualNeural",
+    "name": "Microsoft AvaMultilingual Online (Natural) - English (United States)",
+    "gender": "Female",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-BrianMultilingualNeural",
+    "name": "Microsoft BrianMultilingual Online (Natural) - English (United States)",
+    "gender": "Male",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-ChristopherNeural",
+    "name": "Microsoft Christopher Online (Natural) - English (United States)",
+    "gender": "Male",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-EmmaMultilingualNeural",
+    "name": "Microsoft EmmaMultilingual Online (Natural) - English (United States)",
+    "gender": "Female",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-EricNeural",
+    "name": "Microsoft Eric Online (Natural) - English (United States)",
+    "gender": "Male",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-GuyNeural",
+    "name": "Microsoft Guy Online (Natural) - English (United States)",
+    "gender": "Male",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-JennyNeural",
+    "name": "Microsoft Jenny Online (Natural) - English (United States)",
+    "gender": "Female",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-MichelleNeural",
+    "name": "Microsoft Michelle Online (Natural) - English (United States)",
+    "gender": "Female",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-RogerNeural",
+    "name": "Microsoft Roger Online (Natural) - English (United States)",
+    "gender": "Male",
+    "locale": "en-US"
+  },
+  {
+    "id": "en-US-SteffanNeural",
+    "name": "Microsoft Steffan Online (Natural) - English (United States)",
+    "gender": "Male",
+    "locale": "en-US"
+  },
+  {
+    "id": "de-AT-IngridNeural",
+    "name": "Microsoft Ingrid Online (Natural) - German (Austria)",
+    "gender": "Female",
+    "locale": "de-AT"
+  },
+  {
+    "id": "de-AT-JonasNeural",
+    "name": "Microsoft Jonas Online (Natural) - German (Austria)",
+    "gender": "Male",
+    "locale": "de-AT"
+  },
+  {
+    "id": "de-DE-SeraphinaMultilingualNeural",
+    "name": "Microsoft SeraphinaMultilingual Online (Natural) - German (Germany)",
+    "gender": "Female",
+    "locale": "de-DE"
+  },
+  {
+    "id": "de-DE-FlorianMultilingualNeural",
+    "name": "Microsoft FlorianMultilingual Online (Natural) - German (Germany)",
+    "gender": "Male",
+    "locale": "de-DE"
+  },
+  {
+    "id": "de-DE-AmalaNeural",
+    "name": "Microsoft Amala Online (Natural) - German (Germany)",
+    "gender": "Female",
+    "locale": "de-DE"
+  },
+  {
+    "id": "de-DE-ConradNeural",
+    "name": "Microsoft Conrad Online (Natural) - German (Germany)",
+    "gender": "Male",
+    "locale": "de-DE"
+  },
+  {
+    "id": "de-DE-KatjaNeural",
+    "name": "Microsoft Katja Online (Natural) - German (Germany)",
+    "gender": "Female",
+    "locale": "de-DE"
+  },
+  {
+    "id": "de-DE-KillianNeural",
+    "name": "Microsoft Killian Online (Natural) - German (Germany)",
+    "gender": "Male",
+    "locale": "de-DE"
+  },
+  {
+    "id": "de-CH-JanNeural",
+    "name": "Microsoft Jan Online (Natural) - German (Switzerland)",
+    "gender": "Male",
+    "locale": "de-CH"
+  },
+  {
+    "id": "de-CH-LeniNeural",
+    "name": "Microsoft Leni Online (Natural) - German (Switzerland)",
+    "gender": "Female",
+    "locale": "de-CH"
+  }
+]

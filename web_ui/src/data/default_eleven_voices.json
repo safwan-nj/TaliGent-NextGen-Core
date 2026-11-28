@@ -1,0 +1,560 @@
+[
+  {
+    "id": "IES4nrmZdUBHByLBde0P",
+    "name": "Haytham",
+    "full_name": "Haytham - Energetic, Warm and Cheerful",
+    "gender": "male",
+    "accent": "egyptian",
+    "description": "Middle aged Arab male voice, warm, energetic, suitable for casual conversations, voice acting and story telling",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/a2bfb04e0f004a808d30b9b123c4092f/voices/IES4nrmZdUBHByLBde0P/Y8RuRq66G8IOa64qczlV.mp3"
+  },
+  {
+    "id": "A9ATTqUUQ6GHu0coCz8t",
+    "name": "Hamid",
+    "full_name": "Hamid - Friendly, Natural and Positive",
+    "gender": "male",
+    "accent": "moroccan",
+    "description": "Young voice male with a pleasant tone. Perfect for news.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/custom/voices/A9ATTqUUQ6GHu0coCz8t/52WpzlQwppmSVSQXa65L.mp3"
+  },
+  {
+    "id": "OFHP1Qg30FPoNfkUFFlA",
+    "name": "Adam",
+    "full_name": "Adam - Deep, Rich and Expressive",
+    "gender": "male",
+    "accent": "egyptian",
+    "description": "Experience a rich, expressive Arabic voice that blends clarity with warmth — perfect for narrations, audiobooks, documen",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/user/6xGk10tnFoYNQEesvyt5wAixRrc2/voices/OFHP1Qg30FPoNfkUFFlA/d0EAPFshqfoHzLkWUsKz.mp3"
+  },
+  {
+    "id": "rPNcQ53R703tTmtue1AT",
+    "name": "Mazen Lawand",
+    "full_name": "Mazen Lawand - Deep & Professional",
+    "gender": "male",
+    "accent": "modern standard",
+    "description": "Warm, Dynamic, and Confident | Arabic-English Bilingual Voice\nA versatile male voice with a warm tone, natural clarity, ",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/4acdacdfb7724a85a991004c4b2907e3/voices/rPNcQ53R703tTmtue1AT/mcHBML9LE3BlDH6Bc51u.mp3"
+  },
+  {
+    "id": "UR972wNGq3zluze0LoIp",
+    "name": "Haytham",
+    "full_name": "Haytham - Dramatic, Warm and Friendly",
+    "gender": "male",
+    "accent": "egyptian",
+    "description": "Middle aged warm male voice good for narration, podcast, voice overs, voice acting.",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/UR972wNGq3zluze0LoIp/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoiOVFVNk1xWk5BMmdRYTN4Sm9mRUFrVmV0SnRtMSIsImZpbGVuYW1lIjoiNU1FMUppc2ZtdFdpSXB6RER5SVkubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "JjTirzdD7T3GMLkwdd3a",
+    "name": "Hamida",
+    "full_name": "Hamida - Professional and Positive",
+    "gender": "male",
+    "accent": "modern standard",
+    "description": "Middle aged male voice suitable for radio. When listening to the broadcaster's voice without watching it, his voice may ",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/22564c1c97134a0a988f0a94bd49234f/voices/JjTirzdD7T3GMLkwdd3a/hc6YcErP6oKlxrAgUvpK.mp3"
+  },
+  {
+    "id": "jAAHNNqlbAX9iWjJPEtE",
+    "name": "Sara",
+    "full_name": "Sara - Soft, Calm and Gentle",
+    "gender": "female",
+    "accent": "jordanian",
+    "description": "This voice clone is based on a natural female voice with a calm, expressive, and intelligent tone. It reflects a neutral",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/jAAHNNqlbAX9iWjJPEtE/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI0YTkzYzU2ODllZTM0MDk5ODA5NTNjZDM2NDU1NTZiZiIsImZpbGVuYW1lIjoidVFZcXVaVmZacVdzZHZ6OVNLeHMubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "u0TsaWvt0v8migutHM3M",
+    "name": "Ghizlane",
+    "full_name": "Ghizlane - Smooth, Distinctive and Calm",
+    "gender": "female",
+    "accent": "modern standard",
+    "description": "A smooth, balanced, and tranquil female voice, perfectly suited for podcasts, YouTube content, and news broadcasts. Its ",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/user/FLoNmOwfdyVstAmMeF1WDQhJF6k2/voices/u0TsaWvt0v8migutHM3M/oxi7BOeX3pB7YElCrYvu.mp3"
+  },
+  {
+    "id": "pCKbQ4EPGE06zpEPGNvS",
+    "name": "Abdullah",
+    "full_name": "Abdullah - Professional, and Energetic",
+    "gender": "male",
+    "accent": "modern standard",
+    "description": "Melodious dynamic  Bariton ",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/pCKbQ4EPGE06zpEPGNvS/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJkMmI0ODM4NmJhNGE0YzhmYmNlMDhhNjdjZjc3Zjc5OCIsImZpbGVuYW1lIjoiV2xrOVFueGQwNWRXbUxXZnA2RUMubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "4wf10lgibMnboGJGCLrP",
+    "name": "Farah",
+    "full_name": "Farah - Smooth, Calm and Warm",
+    "gender": "female",
+    "accent": "jordanian",
+    "description": "A premium Arabic female voice with a warm, clear, and expressive tone, ideal for ads, narration, storytelling, audiobook",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/fb13b5efe4cb40d39da201b46fac22eb/voices/4wf10lgibMnboGJGCLrP/10Ff0P9ozKLVa4QSSIvC.mp3"
+  },
+  {
+    "id": "wxweiHvoC2r2jFM7mS8b",
+    "name": "Haytham",
+    "full_name": "Haytham - Dramatic and Narrative",
+    "gender": "male",
+    "accent": "egyptian",
+    "description": "A middle-aged Egyptian podcaster with a warm, expressive voice specialized in telling Arabic horror stories. My tone is ",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/a2bfb04e0f004a808d30b9b123c4092f/voices/wxweiHvoC2r2jFM7mS8b/O7pxAWCA5s0elHREWewv.mp3"
+  },
+  {
+    "id": "mRdG9GYEjJmIzqbYTidv",
+    "name": "Sana",
+    "full_name": "Sana - Calm, Soft and Honest",
+    "gender": "female",
+    "accent": "modern standard",
+    "description": "A middle-aged woman with an Arabic accent and a slightly soft quality to her voice. The tone is upbeat, a little bouncy ",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/custom/voices/mRdG9GYEjJmIzqbYTidv/QDWxPOKqyxeNJEgcmVIY.mp3"
+  },
+  {
+    "id": "QRq5hPRAKf5ZhSlTBH6r",
+    "name": "Yahya",
+    "full_name": "Yahya - Deep, Warm and Expressive",
+    "gender": "male",
+    "accent": "modern standard",
+    "description": "An Arabic mid-range male voice with a deep and warm, expressive Egyptian - Moroccan - Gulf - Middle East Arabic accent. ",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/QRq5hPRAKf5ZhSlTBH6r/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJkOGVhNTg3OWJiOTk0NGNjYjM0ODkxNWM3MDhkZjk4NiIsImZpbGVuYW1lIjoid2I1WjR0SXlBNHNlWERQdlpHRHQubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "R6nda3uM038xEEKi7GFl",
+    "name": "Anas",
+    "full_name": "Anas - Calm, Attractive and Clear",
+    "gender": "male",
+    "accent": "modern standard",
+    "description": "Middle-aged Arabic male with a gentle conversational tone. Ideal for engaging listeners.\n",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/4dd89dc295f141cd873347db66bae892/voices/R6nda3uM038xEEKi7GFl/hyjPYHgaCHfuSSap6ALl.mp3"
+  },
+  {
+    "id": "XTa3iQyMA6f1qrI4F6kZ",
+    "name": "Sara",
+    "full_name": "Sara - Soft, Expressive, and Warm",
+    "gender": "female",
+    "accent": "modern standard",
+    "description": "EchoAura is a warm, expressive female voice designed to bring stories and scripts to life. Its tone balances natural cla",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/XTa3iQyMA6f1qrI4F6kZ/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJmYjEzYjVlZmU0Y2I0MGQzOWRhMjAxYjQ2ZmFjMjJlYiIsImZpbGVuYW1lIjoiSXgzc3NNNXhZeEtnUk5lVjVURW0ubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "XdoLPWNt7ytn6BtU4FBf",
+    "name": "Abdullah",
+    "full_name": "Abdullah - Dramatic Bass",
+    "gender": "male",
+    "accent": "modern standard",
+    "description": "Deep Arabic Male Voice.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/d2b48386ba4a4c8fbce08a67cf77f798/voices/XdoLPWNt7ytn6BtU4FBf/0daf5416-89e7-4e96-b742-526d9429bd1a.mp3"
+  },
+  {
+    "id": "drMurExmkWVIH5nW8snR",
+    "name": "Khaled Alnajjar",
+    "full_name": "Khaled Alnajjar - Strong and Expressive",
+    "gender": "male",
+    "accent": "palestinian",
+    "description": "A heavy, melodious Arabic voice that symbolizes strength and chivalry. It is eloquent and expresses feelings and emotion",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/user/fTWO37tZNnd4ihmohrzHTeGcGxg1/voices/drMurExmkWVIH5nW8snR/fEYj55DSMODMgTJY46dG.mp3"
+  },
+  {
+    "id": "ocqVw6LVSdCxCra4XhMH",
+    "name": "Abdullah",
+    "full_name": "Abdullah - Professional and Distinctive",
+    "gender": "male",
+    "accent": "egyptian",
+    "description": "Professional Arabic voice with warm, natural intonation and clear articulation. Perfect for audiobooks, podcasts, docume",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/d2b48386ba4a4c8fbce08a67cf77f798/voices/ocqVw6LVSdCxCra4XhMH/E8ae6PFkpu8XcVZP2Cf6.mp3"
+  },
+  {
+    "id": "OfGMGmhShO8iL9jCkXy8",
+    "name": "Ghizlane",
+    "full_name": "Ghizlane - Warm, Natural and Encouraging",
+    "gender": "female",
+    "accent": "moroccan",
+    "description": "A natural, dynamic, and expressive voice in Darija (Moroccan Arabic), optimized for commercial use. Ideal for advertisin",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/OfGMGmhShO8iL9jCkXy8/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoiRkxvTm1Pd2ZkeVZzdEFtTWVGMVdEUWhKRjZrMiIsImZpbGVuYW1lIjoiOHJtaU9vZnRINkFiS3Y1eVRoVWQubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "fkqevZRU7Xj52dY1CTkq",
+    "name": "Hijazi",
+    "full_name": "Hijazi - Professional, and Expressive",
+    "gender": "male",
+    "accent": "modern standard",
+    "description": "Hijazi Voice – Fus-ha – Multilang is a professionally cloned voice built on high-quality recordings in Modern Standard A",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/fkqevZRU7Xj52dY1CTkq/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoiNVBzdlRZOGFrdFBTdDl0aXJKUlNNM25WTDNKMyIsImZpbGVuYW1lIjoiUWpmQ2VnVkpJa0kyeG1TZm1mQzgubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "a1KZUXKFVFDOb33I1uqr",
+    "name": "Salma",
+    "full_name": "Salma - Positive, Professional and Warm",
+    "gender": "female",
+    "accent": "levantine",
+    "description": "Salma is a young and talented artist from Dubai. Her extensive experience is not just in voice but also in the Arabic la",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/ed9b05e6324c457685490352e9a1ec90/voices/a1KZUXKFVFDOb33I1uqr/UiaMs7jj02K2CGN2TPAU.mp3"
+  },
+  {
+    "id": "G1HOkzin3NMwRHSq60UI",
+    "name": "Chaouki",
+    "full_name": "Chaouki - Deep, Clear and Engaging",
+    "gender": "male",
+    "accent": "modern standard",
+    "description": "A deep, clear male voice with a neutral Arabic accent, ideal for documentaries, events, and commercials. I offer a smoot",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/G1HOkzin3NMwRHSq60UI/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJkZDUxYzYyYzNkNDc0MDdmOGU3YjhkZjQxNTVlNWI3NyIsImZpbGVuYW1lIjoiRkNwTE9LWEt6ZFY5eFpqcUxvYVcubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "9SPZl4Mlgwj7QT4gVprb",
+    "name": "Adam",
+    "full_name": "Adam - Warm & Classic",
+    "gender": "male",
+    "accent": "egyptian",
+    "description": "Natural Arabic AI voice for storytelling, narration, documentaries, and educational content.\r\nClear pronunciation with s",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/4ec52653cd0f41979192d7f16ddaa7ca/voices/9SPZl4Mlgwj7QT4gVprb/d8C3sO9EqynoA7gmK8Ut.mp3"
+  },
+  {
+    "id": "VwC51uc4PUblWEJSPzeo",
+    "name": "Abrar Sabbah",
+    "full_name": "Abrar Sabbah - Attractive and Smooth",
+    "gender": "female",
+    "accent": "modern standard",
+    "description": "A young Arabic female voice perfect for podcasts, advertisements, documentaries, news, stories.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/user/DbfkQZv5ZVMdj86CaPWYiB0CRk82/voices/VwC51uc4PUblWEJSPzeo/081ff9df-1d74-47c0-9d69-5a1f488046bc.mp3"
+  },
+  {
+    "id": "5lXEHh42xcasVuJofypc",
+    "name": "Ali",
+    "full_name": "Ali - Neutral, Clear, and Confident",
+    "gender": "male",
+    "accent": "moroccan",
+    "description": "last version of the boss radar.",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/5lXEHh42xcasVuJofypc/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoicG1iTzIzSTBQbmNyeFhzbXViRFFlNHpTUVJ0MiIsImZpbGVuYW1lIjoiODZjMzgzNzAtNzgwYy00ZTJiLTgxNDctOTkwODE4NjhlZDQ5Lm1wMyIsInRpbWVzdGFtcCI6MTc5Mzg2NTYwMDAwMDAwMH0%3D"
+  },
+  {
+    "id": "LXrTqFIgiubkrMkwvOUr",
+    "name": "Masry",
+    "full_name": "Masry - Narrative, Clear and Strong",
+    "gender": "male",
+    "accent": "egyptian",
+    "description": "Middle age Egyptian dialect arabic voice, perfect for social media reels, dialogues , storytelling and advertisements.\n",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/user/COWGBw0EVLcZa92K5IDgvpaUttd2/voices/LXrTqFIgiubkrMkwvOUr/J85EPZ8jOuD46EGNgsfT.mp3"
+  },
+  {
+    "id": "yXEnnEln9armDCyhkXcA",
+    "name": "Jeddawi",
+    "full_name": "Jeddawi - Calm, Confident, and Deep",
+    "gender": "male",
+    "accent": "saudi",
+    "description": "A deep, confident Saudi male voice from Jeddah, perfect for narration, commercials, podcasts, and storytelling. Warm, ch",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/yXEnnEln9armDCyhkXcA/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJmYzZkZGFmMDZlZDM0NDUzOWEyZTg2MDBkY2VhNmQ2ZiIsImZpbGVuYW1lIjoiV1NiQ2JqY3U0ZHoyTThuTGFKQ2cubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "gMB389pj77Qe5nErWNjd",
+    "name": "Sara",
+    "full_name": "Sara - Friendly, Professional and Clear",
+    "gender": "female",
+    "accent": "modern standard",
+    "description": "Friendly and professional female voice.",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/gMB389pj77Qe5nErWNjd/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoiY3RzaWE4b0FQaVpLM2tKSDk5YlhlZ2VQbGRpMiIsImZpbGVuYW1lIjoiZ2dMcDBRZ3NucU13MTdna1FKMWsubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "68MRVrnQAt8vLbu0FCzw",
+    "name": "Mamdoh",
+    "full_name": "Mamdoh - Deep Egyptian Arabic Male voice",
+    "gender": "male",
+    "accent": "egyptian",
+    "description": "A professional, deep, and clear Egyptian male voice. Perfect for storytelling, financial news, and documentaries. Natura",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/eaf20cb2f5044663afbe44e73033ee63/voices/68MRVrnQAt8vLbu0FCzw/tj39YC3P7bNtDKiKArkY.mp3"
+  },
+  {
+    "id": "xvhpbk8otnNHtT3fjCpr",
+    "name": "Omar – Premium Arabic Voice",
+    "full_name": "Omar – Premium Arabic Voice",
+    "gender": "male",
+    "accent": "modern standard",
+    "description": "Warm and clear Arabic male voice, refined Modern Standard Arabic with subtle Saudi warmth. Ideal for cinematic narration",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/2880368290f44bf499dfa706d753d4a2/voices/xvhpbk8otnNHtT3fjCpr/Ea3zQqqWvM74xwoqZUYm.mp3"
+  },
+  {
+    "id": "G1QUjBCuRBbLbAmYlTgl",
+    "name": "Abu Salem",
+    "full_name": "Abu Salem - Professional and Impactful",
+    "gender": "male",
+    "accent": "kuwaiti",
+    "description": "\r\nI’m Abu Salem Al-Kuwaiti, a professional voice-over artist known for delivering powerful, clear, and emotionally engag",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/user/jlyyck0tuPM4XzE4529nyFekW912/voices/G1QUjBCuRBbLbAmYlTgl/gzwGqV6Zn8ET8cVVYk83.mp3"
+  },
+  {
+    "id": "VMy40598IGgDeaOE8phq",
+    "name": "Fathy Hammad",
+    "full_name": "Fathy Hammad - Strong and Deep",
+    "gender": "male",
+    "accent": "egyptian",
+    "description": "Try my voice! In Arabic and the Egyptian dialect, you'll find it perfect for your stories, ads, and any idea you want to",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/VMy40598IGgDeaOE8phq/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoicVF3bVF2M2VyNVc2eFU2N0VxajIwVks0SDdUMiIsImZpbGVuYW1lIjoiOTU4OGUyMmMtYWNiZS00NTY5LWIyODAtNGRjNTNjZjY5MjYyLm1wMyIsInRpbWVzdGFtcCI6MTc5Mzg2NTYwMDAwMDAwMH0%3D"
+  },
+  {
+    "id": "IK7YYZcSpmlkjKrQxbSn",
+    "name": "Raed",
+    "full_name": "Raed - Distinguished and Confident",
+    "gender": "male",
+    "accent": "saudi",
+    "description": "An Old Saudi Male with a slight hoarseness in Sound, Khaliji and Saudi Accent, specials on voice assistance gap fill wit",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/2IWzWT3G3sgilYJywwA1YhbUxU73/voices/IK7YYZcSpmlkjKrQxbSn/23430e54-d41e-4b40-b321-9e5a9f3018b4.mp3"
+  },
+  {
+    "id": "qi4PkV9c01kb869Vh7Su",
+    "name": "Asmaa",
+    "full_name": "Asmaa - Calm, Encouraging and Clear",
+    "gender": "female",
+    "accent": "modern standard",
+    "description": "Young Female with Arabic Modern Standard accent with a gentle conversational tone. Suitable for Narrations and Audiobook",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/qi4PkV9c01kb869Vh7Su/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoiMzhSNkR1UGdDWGcxS2lOWUxibjVCSE81WFhOMiIsImZpbGVuYW1lIjoicHRFckdqWU85S3ZmUURqV0JkMEUubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "DANw8bnAVbjDEHwZIoYa",
+    "name": "Ghawi",
+    "full_name": "Ghawi - Professional and Dynamic",
+    "gender": "male",
+    "accent": "gulf",
+    "description": "Narrative, present & close. Reading your stories for YouTube, audiobooks, reports, and presentations, I would love for y",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/user/8W9HxcokZbVoZO4XXJyA30mMmtt1/voices/DANw8bnAVbjDEHwZIoYa/sMNVoCnatMOT9oxL4xiH.mp3"
+  },
+  {
+    "id": "t9akNmCDhz230CEXOYmn",
+    "name": "Abdullah Saadoun",
+    "full_name": "Abdullah Saadoun",
+    "gender": "male",
+    "accent": "saudi",
+    "description": "This is a sample of Saudi audio that you can use for your videos and projects.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/user/user_3101kgfv72xbev4ad47p3m9zbt8h/voices/t9akNmCDhz230CEXOYmn/MZh3PWjp6tlQNHNcjPK4.mp3"
+  },
+  {
+    "id": "PmGnwGtnBs40iau7JfoF",
+    "name": "Jawad",
+    "full_name": "Jawad - Natural and Conversational",
+    "gender": "male",
+    "accent": "moroccan",
+    "description": "Warm and clear Arabic Moroccan Darija male voice, natural and conversational.",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/PmGnwGtnBs40iau7JfoF/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ1c2VyX2lkIjoib0VseWJZOEJKb1U0NFkySEZ4VXBUaE9sZFNvMiIsImZpbGVuYW1lIjoiOE42ODJkU3ZFY3IzZGp5TjF3M0subXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "w4LX7bK479eHGM1k15Em",
+    "name": "Habibah",
+    "full_name": "Habibah - Expressive, Clear and Warm",
+    "gender": "female",
+    "accent": "modern standard",
+    "description": "A warm, clear, and versatile young female voice ideal for children’s storytelling, news narration, and professional repo",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/user/Dqoa2SoZpOTUWoK7AblCYIdRUcg2/voices/w4LX7bK479eHGM1k15Em/ClNn11Ln46PIdg7JV0La.mp3"
+  },
+  {
+    "id": "L10lEremDiJfPicq5CPh",
+    "name": "Yasmine",
+    "full_name": "Yasmine - Human-Like Banking Agent",
+    "gender": "female",
+    "accent": "egyptian",
+    "description": "Yasmine delivers a natural, conversational tone that feels genuinely human and effortless. She speaks in an Egyptian Ara",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/ed9b05e6324c457685490352e9a1ec90/voices/L10lEremDiJfPicq5CPh/mtgXt7QoYOSx7U2FDmAk.mp3"
+  },
+  {
+    "id": "jpofSqItAIlT4TLP5CrK",
+    "name": "Ilyass",
+    "full_name": "Ilyass - Calm, Clear and Smooth",
+    "gender": "male",
+    "accent": "algerian",
+    "description": "A calm and elegant voice, ideal for audiobook narration and storytelling. Its delivery is smooth, professional, and emot",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/user/E1FEAdV90xcgZ51ok2DC0mrzBBX2/voices/jpofSqItAIlT4TLP5CrK/1469b7fc-8587-4094-8551-830e1e8ccf5d.mp3"
+  },
+  {
+    "id": "bJ9NjytdzbUo4Vxy5pI5",
+    "name": "Mohammad",
+    "full_name": "Mohammad - Syrian Storyteller",
+    "gender": "male",
+    "accent": "syrian",
+    "description": "Native Syrian Arabic male voice with a natural Aleppo accent. Suitable for storytelling, documentaries, conversational n",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/0443ee59f28341368f2ded47bee02d5f/voices/bJ9NjytdzbUo4Vxy5pI5/PTtcGmZo1CnCKFDj9RmC.mp3"
+  },
+  {
+    "id": "Ka3X0c4R0Gv6oK3VvAYD",
+    "name": "Shami",
+    "full_name": "Shami - Syrian",
+    "gender": "male",
+    "accent": "syrian",
+    "description": "Ideal for Narration.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/fa255955af0b4f3b97f81def8167d73e/voices/Ka3X0c4R0Gv6oK3VvAYD/c3182297-03b6-40a8-9787-18d2dfefffa3.mp3"
+  },
+  {
+    "id": "pIPrJAPlpTZzoh1Pzjgr",
+    "name": "Yazan Syrian",
+    "full_name": "Yazan Syrian",
+    "gender": "male",
+    "accent": "syrian",
+    "description": "Syrian Damascene (Shami) dialect, featuring a clear and distinctive tone suitable for advertisements, narration, and dig",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/2074701cfd9444b58064afe3456f2a76/voices/pIPrJAPlpTZzoh1Pzjgr/0b11813b-685b-475a-811e-725d8a102ca3.mp3"
+  },
+  {
+    "id": "ir4AMoF6bJOiiv5tgHOC",
+    "name": "Zohir Damas",
+    "full_name": "Zohir Damas - Clear, Warm",
+    "gender": "male",
+    "accent": "syrian",
+    "description": "A warm, clear male voice speaking Levantine Arabic with a natural, friendly tone. Calm and confident delivery at a mediu",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/c88ed83e8ade4ad1b05dc4f29351e745/voices/ir4AMoF6bJOiiv5tgHOC/88e0c039-a241-49f1-8812-9e38cb538642.mp3"
+  },
+  {
+    "id": "E6cE5qgLMgN2lKQzdgY7",
+    "name": "Adb Shami",
+    "full_name": "Adb Shami - Social media",
+    "gender": "male",
+    "accent": "syrian",
+    "description": "A calm and balanced voice, very well-suited for social media, advertisements, and audio tutorials.\n",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/e6583806b096445db02f62cfdd52ddf5/voices/E6cE5qgLMgN2lKQzdgY7/58e0c140-75fe-4d30-b7bd-52779a48d1ec.mp3"
+  },
+  {
+    "id": "qqJSNeGOp1OxOQL6SUru",
+    "name": "Mussab",
+    "full_name": "Mussab - Calm & Friendly",
+    "gender": "male",
+    "accent": "syrian",
+    "description": "A Syrian dialect from the eastern region—Al-Hasakah, Deir ez-Zor, and Raqqa—which is similar to the dialect of the south",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/95643c7240d546d0a869eed866705ea8/voices/qqJSNeGOp1OxOQL6SUru/16e7285b-2af6-46df-b16c-cbb340c6b3bb.mp3"
+  },
+  {
+    "id": "DthGWePxVzJGsApWb2We",
+    "name": "Marwan",
+    "full_name": "Marwan - Pleasant",
+    "gender": "male",
+    "accent": "syrian",
+    "description": "A warm, friendly, and professional Levantine Arabic male voice with a natural Syrian accent. Clear pronunciation, smooth",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/DthGWePxVzJGsApWb2We/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiI5OTQ4MWFhYzA5ODY0NDg3ODVmZWRmOTI1MmIwODI4ZiIsImZpbGVuYW1lIjoiNmMzNDQ3MmYtMGNmMi00NDJiLTllZjgtMTM4OWIyOGU1OTY3Lm1wMyIsInRpbWVzdGFtcCI6MTc5Mzg2NTYwMDAwMDAwMH0%3D"
+  },
+  {
+    "id": "1x4qqNd64EByFYOAmcR2",
+    "name": "Mustafa",
+    "full_name": "Mustafa - Friendly, clear & confident",
+    "gender": "male",
+    "accent": "modern standard",
+    "description": "Experience a rich, expressive Arabic Syrian voice that blends clarity with warmth — perfect for narrations, audiobooks, ",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/7cca78c8627b4c989f6157c1fa30984f/voices/1x4qqNd64EByFYOAmcR2/e223a825-d1df-4c53-a612-cd0c4229acb1.mp3"
+  },
+  {
+    "id": "tUXHogBOJVTxEBz7fSle",
+    "name": "Laloosh",
+    "full_name": "Laloosh - Warm Finance Customer Care",
+    "gender": "female",
+    "accent": "levantine",
+    "description": "Laloosh brings a warm, human-like Arabic voice with a natural Levantine accent — the dialect spoken across Lebanon, Jord",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/tUXHogBOJVTxEBz7fSle/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJjdXN0b20iLCJ3b3Jrc3BhY2VfaWQiOiJlZDliMDVlNjMyNGM0NTc2ODU0OTAzNTJlOWExZWM5MCIsImZpbGVuYW1lIjoiVXA0TGdqOWZkdUZvYzlkWWdaQjAubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "Wim44P0dU9HtjyzNnFsv",
+    "name": "Ghaida",
+    "full_name": "Ghaida - Friendly, Charming and Caring",
+    "gender": "female",
+    "accent": "syrian",
+    "description": "A female Syrian voice, naturally warm and friendly. Her style is slightly upbeat, melodious and has an approachable pres",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/b66eed95dce547ca97ffd9dcab45ffbb/voices/Wim44P0dU9HtjyzNnFsv/qyVgjsMhgWRjzT4P8tHF.mp3"
+  },
+  {
+    "id": "HRaipzPqzrU15BUS5ypU",
+    "name": "Mr. FF",
+    "full_name": "Mr. FF - Deep, Strong and Serious",
+    "gender": "male",
+    "accent": "syrian",
+    "description": "Middle-aged conversational male voice.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/e9afab872c604cb893ab74161b470950/voices/HRaipzPqzrU15BUS5ypU/xTTMEU4cIl94A6cdVSpL.mp3"
+  },
+  {
+    "id": "rFDdsCQRZCUL8cPOWtnP",
+    "name": "Ghaida",
+    "full_name": "Ghaida - Soft, Warm and Expressive",
+    "gender": "female",
+    "accent": "syrian",
+    "description": "Soft and warm stories are told by Syrian women - this is the very first! Ghaidā’ brings the gentle strength and emotiona",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/database/workspace/b66eed95dce547ca97ffd9dcab45ffbb/voices/rFDdsCQRZCUL8cPOWtnP/LVdj0UhAM5Z3wDoOJRDI.mp3"
+  },
+  {
+    "id": "hpp4J3VqNfWAUOO0d1Us",
+    "name": "Bella",
+    "full_name": "Bella - Professional, Bright, Warm",
+    "gender": "female",
+    "accent": "english",
+    "description": "This voice is warm, bright, and professional, characterized by a Standard American accent and a polished, narrative qual",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/premade/voices/hpp4J3VqNfWAUOO0d1Us/dab0f5ba-3aa4-48a8-9fad-f138fea1126d.mp3"
+  },
+  {
+    "id": "CwhRBWXzGAHq8TQ4Fs17",
+    "name": "Roger",
+    "full_name": "Roger - Laid-Back, Casual, Resonant",
+    "gender": "male",
+    "accent": "english",
+    "description": "Easy going and perfect for casual conversations.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/premade/voices/CwhRBWXzGAHq8TQ4Fs17/58ee3ff5-f6f2-4628-93b8-e38eb31806b0.mp3"
+  },
+  {
+    "id": "EXAVITQu4vr4xnSDxMaL",
+    "name": "Sarah",
+    "full_name": "Sarah - Mature, Reassuring, Confident",
+    "gender": "female",
+    "accent": "english",
+    "description": "Young adult woman with a confident and warm, mature quality and a reassuring, professional tone.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/premade/voices/EXAVITQu4vr4xnSDxMaL/01a3e33c-6e99-4ee7-8543-ff2216a32186.mp3"
+  },
+  {
+    "id": "FGY2WhTYpPnrIDTdsKH5",
+    "name": "Laura",
+    "full_name": "Laura - Enthusiast, Quirky Attitude",
+    "gender": "female",
+    "accent": "english",
+    "description": "This young adult female voice delivers sunny enthusiasm with a quirky attitude.",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/FGY2WhTYpPnrIDTdsKH5/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiI2NzM0MTc1OS1hZDA4LTQxYTUtYmU2ZS1kZTEyZmU0NDg2MTgubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "IKne3meq5aSn9XLyUdCD",
+    "name": "Charlie",
+    "full_name": "Charlie - Deep, Confident, Energetic",
+    "gender": "male",
+    "accent": "english",
+    "description": "A young Australian male with a confident and energetic voice.",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/IKne3meq5aSn9XLyUdCD/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiIxMDJkZTZmMi0yMmVkLTQzZTAtYTFmMS0xMTFmYTc1YzU0ODEubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "JBFqnCBsd6RMkjVDRZzb",
+    "name": "George",
+    "full_name": "George - Warm, Captivating Storyteller",
+    "gender": "male",
+    "accent": "english",
+    "description": "Warm resonance that instantly captivates listeners.",
+    "preview_url": "https://api.us.elevenlabs.io/v1/voices/JBFqnCBsd6RMkjVDRZzb/previews/audio?payload=eyJ2b2ljZV9zb3VyY2UiOiJwcmVtYWRlIiwiZmlsZW5hbWUiOiJlNjIwNmQxYS0wNzIxLTQ3ODctYWFmYi0wNmE2ZTcwNWNhYzUubXAzIiwidGltZXN0YW1wIjoxNzkzODY1NjAwMDAwMDAwfQ%3D%3D"
+  },
+  {
+    "id": "N2lVS1w4EtoT3dr4eOWO",
+    "name": "Callum",
+    "full_name": "Callum - Husky Trickster",
+    "gender": "male",
+    "accent": "english",
+    "description": "Deceptively gravelly, yet unsettling edge.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/premade/voices/N2lVS1w4EtoT3dr4eOWO/ac833bd8-ffda-4938-9ebc-b0f99ca25481.mp3"
+  },
+  {
+    "id": "SAz9YHcvj6GT2YYXdXww",
+    "name": "River",
+    "full_name": "River - Relaxed, Neutral, Informative",
+    "gender": "neutral",
+    "accent": "english",
+    "description": "A relaxed, neutral voice ready for narrations or conversational projects.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/premade/voices/SAz9YHcvj6GT2YYXdXww/e6c95f0b-2227-491a-b3d7-2249240decb7.mp3"
+  },
+  {
+    "id": "SOYHLrjzK2X1ezoPC6cr",
+    "name": "Harry",
+    "full_name": "Harry - Fierce Warrior",
+    "gender": "male",
+    "accent": "english",
+    "description": "An animated warrior ready to charge forward.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/premade/voices/SOYHLrjzK2X1ezoPC6cr/86d178f6-f4b6-4e0e-85be-3de19f490794.mp3"
+  },
+  {
+    "id": "TX3LPaxmHKxFdv7VOQHJ",
+    "name": "Liam",
+    "full_name": "Liam - Energetic, Social Media Creator",
+    "gender": "male",
+    "accent": "english",
+    "description": "A young adult with energy and warmth - suitable for reels and shorts.",
+    "preview_url": "https://storage.googleapis.com/eleven-public-prod/premade/voices/TX3LPaxmHKxFdv7VOQHJ/63148076-6363-42db-aea8-31424308b92c.mp3"
+  }
+]

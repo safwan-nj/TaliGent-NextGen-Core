@@ -1,0 +1,845 @@
+import asyncio
+import base64
+import json
+import logging
+import re
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import cv2
+
+from core.capabilities import capabilities
+from core.llm_client import LLMClient
+from core.messages import AssistantResponse, PermissionRequest, Thought, ToolCall, ToolResult
+from core.state import EngineState
+from core.strings import t_msg
+
+logger = logging.getLogger("AgentLoop")
+
+
+@dataclass
+class AgentRunResult:
+    ok: bool
+    final_text: str = ""
+    steps_taken: int = 0
+    files_modified: List[str] = field(default_factory=list)
+    tool_history: List[Dict[str, Any]] = field(default_factory=list)
+    created_plan: Optional[Dict[str, Any]] = None
+    aborted: bool = False
+    error: str = ""
+    comfy_media: str = ""
+
+
+class AgentLoop:
+    """Clean, domain-neutral Native Multi-Turn OpenAI tool-calling loop for one focused task or stage."""
+
+    _ALIASES = {
+        "view_file": "read_file",
+        "open_file": "read_file",
+        "cat": "read_file",
+        "read": "read_file",
+        "edit_file": "replace_file_content",
+        "patch_file": "replace_file_content",
+        "patch": "replace_file_content",
+        "create_file": "write_file",
+        "ls": "list_dir",
+        "dir": "list_dir",
+        "grep": "search_files",
+        "search_code": "search_files",
+        "find_in_files": "search_files",
+        "search": "web_search",
+        "google": "web_search",
+        "websearch": "web_search",
+        "search_web": "web_search",
+        "fetch": "fetch_web_page",
+        "get_page": "fetch_web_page",
+        "click_element": "invoke_element",
+        "focus_window": "manage_window",
+        "switch_window": "manage_window",
+    }
+
+    _MUTATING_TOOLS = {"write_file", "replace_file_content", "patch_file", "edit_file", "create_file"}
+    _READ_TOOLS = {"read_file", "list_dir", "search_files"}
+
+    def __init__(
+        self,
+        llm: LLMClient,
+        tools: Any,
+        bus: Any,
+        config: Any,
+        freeze_controller: Any,
+        permission_requester: Callable[[str, str], Any],
+        state_setter: Callable[[EngineState], Any],
+        is_cancelled: Callable[[], bool],
+        pop_steering: Callable[[], Optional[str]],
+        on_step_recorded: Optional[Callable[[str, Dict[str, Any], bool], None]] = None,
+    ) -> None:
+        self.llm = llm
+        self.tools = tools
+        self.bus = bus
+        self.config = config
+        self.freeze_controller = freeze_controller
+        self._request_permission = permission_requester
+        self._set_state = state_setter
+        self._is_cancelled = is_cancelled
+        self._pop_steering = pop_steering
+        self._on_step_recorded = on_step_recorded
+
+    @staticmethod
+    def format_compact_args(tool_name: str, args: Optional[Dict[str, Any]]) -> str:
+        """Compact oversized write/edit arguments for concise step logs and pruning."""
+        if not isinstance(args, dict):
+            return str(args or "")
+        compact: Dict[str, Any] = {}
+        for k, v in args.items():
+            if isinstance(v, str):
+                if tool_name in ("write_file", "create_file") and k in ("content", "text", "code", "body"):
+                    compact[k] = f"<{len(v)} chars, {v.count(chr(10)) + 1} lines>"
+                elif tool_name in ("replace_file_content", "edit_file", "patch_file") and k in ("target", "replacement"):
+                    compact[k] = f"<{len(v)} chars>"
+                elif tool_name == "create_skill" and k == "code":
+                    compact[k] = f"<{len(v)} chars>"
+                elif len(v) > 280:
+                    compact[k] = v[:280] + f"... <+{len(v) - 280} chars>"
+                else:
+                    compact[k] = v
+            else:
+                compact[k] = v
+        try:
+            return json.dumps(compact, ensure_ascii=False)
+        except Exception:
+            return str(compact)
+
+    @classmethod
+    def normalize_tool_call(cls, tool_name: str, raw_args: Any = None) -> Tuple[str, Dict[str, Any]]:
+        """Map minimal common aliases and argument shapes without regex command rewriting."""
+        name = str(tool_name or "").strip()
+        low = name.lower()
+        if low in cls._ALIASES:
+            name = cls._ALIASES[low]
+
+        args: Dict[str, Any] = {}
+        if isinstance(raw_args, dict):
+            args.update(raw_args)
+        elif isinstance(raw_args, str) and raw_args.strip():
+            if name == "run_command":
+                args["command"] = raw_args
+            elif name == "web_search":
+                args["query"] = raw_args
+            elif name == "fetch_web_page":
+                args["url"] = raw_args
+            elif name == "launch_app":
+                args["target"] = raw_args
+            elif name in ("read_file", "list_dir"):
+                args["path"] = raw_args
+
+        if name in ("read_file", "write_file", "list_dir", "search_files", "replace_file_content") and "path" not in args:
+            for alt in ("file_path", "filepath", "filename", "file", "target_file", "directory", "folder", "dir", "path_"):
+                if alt in args:
+                    args["path"] = args.pop(alt)
+                    break
+        if name == "replace_file_content":
+            if "target" not in args:
+                for alt in ("old", "old_string", "find", "target_content"):
+                    if alt in args:
+                        args["target"] = str(args.pop(alt))
+                        break
+            if "replacement" not in args:
+                for alt in ("new", "new_string", "replace", "replacement_content"):
+                    if alt in args:
+                        args["replacement"] = str(args.pop(alt))
+                        break
+        if name == "run_command" and "command" not in args:
+            for alt in ("cmd", "script", "powershell"):
+                if alt in args:
+                    args["command"] = str(args.pop(alt))
+                    break
+        return name, args
+
+    @classmethod
+    def prune_messages(cls, messages: List[Dict[str, Any]], context_window: int = 30976) -> None:
+        """Keep system prompt, initial task brief, and recent atomic turns intact without artificial amnesia."""
+        if len(messages) <= 4:
+            return
+        cw = context_window if (context_window and context_window >= 1000) else 30976
+        hard_budget = max(22000, int(cw * 2.6))
+        soft_budget = int(hard_budget * 0.65)
+        keep_recent_groups = 4
+
+        def _msg_chars(m: Dict[str, Any]) -> int:
+            c = m.get("content")
+            c_len = len(json.dumps(c, ensure_ascii=False)) if isinstance(c, list) else len(str(c or ""))
+            t_len = len(json.dumps(m.get("tool_calls") or [], ensure_ascii=False)) if m.get("tool_calls") else 0
+            return c_len + t_len
+
+        def _build_groups() -> List[Tuple[int, int]]:
+            grps: List[Tuple[int, int]] = []
+            idx = 2
+            n = len(messages)
+            while idx < n:
+                m = messages[idx]
+                if m.get("role") == "assistant" and isinstance(m.get("tool_calls"), list) and m.get("tool_calls"):
+                    end = idx + 1
+                    while end < n and messages[end].get("role") == "tool":
+                        end += 1
+                    grps.append((idx, end))
+                    idx = end
+                else:
+                    grps.append((idx, idx + 1))
+                    idx += 1
+            return grps
+
+        def _compact_tool_msg(m: Dict[str, Any]) -> int:
+            c_str = str(m.get("content") or "")
+            if len(c_str) <= 1800:
+                return 0
+            new_c = (
+                c_str[:1200]
+                + "\n... [earlier tool output compacted due to context budget]\n"
+                + c_str[-350:]
+            )
+            m["content"] = new_c
+            return len(c_str) - len(new_c)
+
+        groups = _build_groups()
+        if not groups:
+            return
+
+        # Phase A: Lossless compaction of old mutating-tool payloads and old multimodal images
+        if len(groups) > 2:
+            for s, e in groups[:-2]:
+                for idx in range(s, e):
+                    m = messages[idx]
+                    role = m.get("role")
+                    if role == "assistant" and isinstance(m.get("tool_calls"), list):
+                        for tc in m["tool_calls"]:
+                            fn = tc.get("function") if isinstance(tc, dict) else None
+                            if not isinstance(fn, dict):
+                                continue
+                            fname = str(fn.get("name") or "")
+                            if fname not in cls._MUTATING_TOOLS and fname != "create_skill":
+                                continue
+                            raw_arg = str(fn.get("arguments") or "")
+                            if len(raw_arg) > 800:
+                                try:
+                                    parsed = json.loads(raw_arg)
+                                    if isinstance(parsed, dict):
+                                        fn["arguments"] = cls.format_compact_args(fname, parsed)
+                                    else:
+                                        fn["arguments"] = json.dumps({"_compacted": f"<{len(raw_arg)} chars>"})
+                                except Exception:
+                                    fn["arguments"] = json.dumps({"_compacted": f"<{len(raw_arg)} chars>"})
+                    elif role == "user" and isinstance(m.get("content"), list):
+                        texts = [p.get("text", "") for p in m["content"] if isinstance(p, dict) and p.get("type") == "text"]
+                        m["content"] = "\n".join(t for t in texts if t) or "[earlier image omitted]"
+
+        # Phase B: Budget-triggered compaction of older tool outputs ONLY beyond soft_budget
+        total_chars = sum(_msg_chars(m) for m in messages)
+        if total_chars > soft_budget and len(groups) > keep_recent_groups:
+            for s, e in groups[:-keep_recent_groups]:
+                for idx in range(s, e):
+                    if messages[idx].get("role") == "tool":
+                        total_chars -= _compact_tool_msg(messages[idx])
+                        if total_chars <= soft_budget:
+                            break
+                if total_chars <= soft_budget:
+                    break
+
+        # Phase C: Hard-budget atomic group dropping (never split assistant tool_calls from paired tool messages)
+        groups = _build_groups()
+        total_chars = sum(_msg_chars(m) for m in messages)
+        while total_chars > hard_budget and len(groups) > 2:
+            s, e = groups[0]
+            del messages[s:e]
+            groups = _build_groups()
+            total_chars = sum(_msg_chars(m) for m in messages)
+
+        # Fallback if a single huge non-final group pushes total_chars over hard_budget
+        if total_chars > hard_budget and len(groups) > 1:
+            for s, e in groups[:-1]:
+                for idx in range(s, e):
+                    if messages[idx].get("role") == "tool":
+                        total_chars -= _compact_tool_msg(messages[idx])
+                        if total_chars <= hard_budget:
+                            break
+                if total_chars <= hard_budget:
+                    break
+
+    async def _broadcast_raw(self, payload: Dict[str, Any]) -> None:
+        if hasattr(self.bus, "broadcast_raw"):
+            try:
+                await self.bus.broadcast_raw(payload)
+            except Exception:
+                pass
+
+    def _context_window(self) -> int:
+        cw = getattr(getattr(self.config, "llm", None), "context_window", 30976)
+        return cw if cw and cw >= 1000 else 30976
+
+    def _emit_context_stats(self, messages: List[Dict[str, Any]], steps_taken: int) -> Dict[str, Any]:
+        window_limit = self._context_window()
+        last_prompt_tokens = getattr(self.llm, "last_usage", {}).get("prompt_tokens") if getattr(self, "llm", None) else None
+        if last_prompt_tokens:
+            current_tokens = int(last_prompt_tokens)
+        else:
+            chars = sum(
+                (len(json.dumps(m.get("content"), ensure_ascii=False)) if isinstance(m.get("content"), list) else len(str(m.get("content") or "")))
+                + (len(json.dumps(m.get("tool_calls"), ensure_ascii=False)) if m.get("tool_calls") else 0)
+                for m in messages
+            )
+            current_tokens = max(120, chars // 4)
+        pct = min(100.0, (current_tokens / window_limit) * 100.0)
+        return {
+            "current_tokens": current_tokens,
+            "limit_tokens": window_limit,
+            "window_limit": window_limit,
+            "percentage": pct,
+            "history_steps": steps_taken,
+        }
+
+    @staticmethod
+    def _strip_images(messages: List[Dict[str, Any]]) -> None:
+        for m in messages:
+            if isinstance(m.get("content"), list):
+                txt = "\n".join(p.get("text", "") for p in m["content"] if isinstance(p, dict) and p.get("type") == "text")
+                m["content"] = txt or "[image removed]"
+
+    @staticmethod
+    def _capture_screenshot_b64(vision_provider: Any) -> Optional[str]:
+        if not vision_provider or not capabilities.vision_enabled:
+            return None
+        try:
+            frame = vision_provider.get_latest_frame()
+            if frame is None:
+                return None
+            h, w = frame.shape[:2]
+            if w > 1280:
+                frame = cv2.resize(frame, (1280, int(h * (1280.0 / float(w)))), interpolation=cv2.INTER_AREA)
+            ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
+            if ok:
+                return base64.b64encode(buf).decode("utf-8")
+        except Exception as e:
+            logger.debug(f"Screenshot encode failed: {e}")
+        return None
+
+    async def _execute_single_tool(
+        self,
+        name: str,
+        args: Dict[str, Any],
+        vision_provider: Any = None,
+        lang: str = "en",
+    ) -> Tuple[bool, str, Optional[str], Optional[Dict[str, Any]]]:
+        """Run permission checks, bounds clamping, and execute one tool cleanly."""
+        if name == "request_permission":
+            cap = str(args.get("capability") or "mouse").lower()
+            reason = str(args.get("reason") or t_msg("permission_default_reason", lang))
+            allowed = await self._request_permission(cap, reason)
+            if allowed:
+                return True, f"Permission for '{cap}' granted by user. Proceed.", None, None
+            return False, f"Permission for '{cap}' denied by user.", None, None
+
+        if name in ("take_screenshot", "screenshot") and not capabilities.vision_enabled:
+            return False, "BLOCKED: Screen vision is disabled (/vision-disable).", None, None
+
+        if name in ("click", "move_mouse", "drag") and not args.get("element_id") and not capabilities.mouse_enabled:
+            return False, "BLOCKED: Physical mouse control is disabled (/mouse-disable). Use run_command or file tools.", None, None
+
+        if name in ("click", "move_mouse") and "x" in args and "y" in args:
+            try:
+                from core.calibration import calibration_manager
+                min_x, min_y, max_x, max_y = calibration_manager.get_virtual_bounds()
+                args["x"] = max(min_x, min(max_x, int(args["x"])))
+                args["y"] = max(min_y, min(max_y, int(args["y"])))
+            except Exception:
+                pass
+
+        import uuid
+        call_id = f"tc_{uuid.uuid4().hex[:10]}"
+        tc_obj = ToolCall(type="tool_call", name=name, args=args, call_id=call_id)
+        await self.bus.publish(tc_obj)
+        await self._set_state(EngineState.EXECUTING)
+
+        mouse_tool = getattr(self.tools, "mouse", None)
+        if mouse_tool:
+            mouse_tool.last_set_position = None
+
+        published_result = False
+        try:
+            raw = await self.tools.execute(tc_obj)
+            await self._set_state(EngineState.THINKING)
+
+            if isinstance(raw, dict):
+                ok = bool(raw.get("ok", True))
+                out_s = str(raw.get("output") or "").strip()
+                err_s = str(raw.get("error") or "").strip()
+                exit_c = raw.get("exit_code", 0 if ok else -1)
+                dur = float(raw.get("duration_ms") or 0.0)
+                img_b64 = raw.get("_image_base64")
+            elif isinstance(raw, ToolResult):
+                ok = bool(raw.ok)
+                out_s = str(raw.output or "").strip()
+                err_s = str(raw.error or "").strip()
+                exit_c = raw.exit_code
+                dur = float(raw.duration_ms or 0.0)
+                img_b64 = None
+            else:
+                ok = True
+                out_s = str(raw or "").strip()
+                err_s = ""
+                exit_c = 0
+                dur = 0.0
+                img_b64 = None
+
+            if ok and not img_b64 and name in ("take_screenshot", "screenshot"):
+                img_b64 = self._capture_screenshot_b64(vision_provider)
+
+            await self.bus.publish(ToolResult(
+                type="tool_result",
+                ok=ok,
+                output=out_s[:4000] if out_s else None,
+                error=err_s[:2000] if err_s else None,
+                duration_ms=dur,
+                exit_code=exit_c,
+                call_id=call_id,
+            ))
+            published_result = True
+        except BaseException as exc:
+            if not published_result:
+                try:
+                    await self.bus.publish(ToolResult(
+                        type="tool_result",
+                        ok=False,
+                        error=f"{type(exc).__name__}: {exc}"[:400] or "Tool execution aborted",
+                        duration_ms=0.0,
+                        exit_code=-1,
+                        call_id=call_id,
+                    ))
+                except BaseException:
+                    pass
+                try:
+                    await self._set_state(EngineState.THINKING)
+                except BaseException:
+                    pass
+            raise
+
+        out_cap = min(18000, max(8000, int(self._context_window() * 0.35)))
+        if ok:
+            content = f"OK\n{out_s[:out_cap]}" if out_s else "OK"
+        else:
+            err_detail = err_s or out_s or "Tool execution failed"
+            content = f"FAILED (exit_code={exit_c}): {err_detail[:4000]}"
+
+        return ok, content, img_b64, (raw if isinstance(raw, dict) else None)
+
+    async def _call_llm_turn(
+        self,
+        messages: List[Dict[str, Any]],
+        tools_schema: List[Dict[str, Any]],
+        on_thought_update: Callable[[str], None],
+        temperature: float = 0.0,
+    ) -> Optional[Dict[str, Any]]:
+        """Call native chat_turn when supported; fall back cleanly to get_decision for legacy models/mocks."""
+        if hasattr(self.llm, "chat_turn"):
+            turn_res = await self.llm.chat_turn(
+                messages,
+                tools=tools_schema,
+                temperature=temperature,
+                on_thought_update=on_thought_update,
+            )
+            if turn_res is None and any(isinstance(m.get("content"), list) for m in messages):
+                self._strip_images(messages)
+                turn_res = await self.llm.chat_turn(
+                    messages,
+                    tools=tools_schema,
+                    temperature=temperature,
+                    on_thought_update=on_thought_update,
+                )
+            if not (isinstance(turn_res, dict) and turn_res.get("_fallback_legacy")):
+                return turn_res
+
+        # Legacy single-turn JSON fallback
+        sys_txt = str(messages[0].get("content") or "") if messages else ""
+        transcript_parts = []
+        for m in messages[1:]:
+            r = m.get("role", "user")
+            c = m.get("content")
+            if isinstance(c, list):
+                c = "\n".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
+            if m.get("tool_calls"):
+                tc_desc = ", ".join(tc["function"]["name"] for tc in m["tool_calls"] if isinstance(tc, dict) and tc.get("function"))
+                transcript_parts.append(f"[ASSISTANT TOOL_CALLS]: {tc_desc}")
+            elif c:
+                transcript_parts.append(f"[{r.upper()}]: {str(c)[:2000]}")
+        dec = await self.llm.get_decision(
+            sys_txt + "\n\nRespond strictly in JSON: {\"thought\": str, \"response\": str, \"done\": bool, \"action\": {\"name\": str, \"args\": dict} | null}",
+            "\n\n".join(transcript_parts),
+            on_thought_update=on_thought_update,
+        )
+        if not isinstance(dec, dict):
+            return None
+        action = dec.get("action")
+        raw_tcs: List[Dict[str, Any]] = []
+        parsed_tcs: List[Dict[str, Any]] = []
+        if isinstance(action, dict) and action.get("name"):
+            tname = str(action["name"]).strip()
+            targs = action.get("args") if isinstance(action.get("args"), dict) else {}
+            tid = "legacy_call_0"
+            parsed_tcs.append({"id": tid, "name": tname, "args": targs, "parse_error": ""})
+            raw_tcs.append({"id": tid, "type": "function", "function": {"name": tname, "arguments": json.dumps(targs, ensure_ascii=False)}})
+        return {
+            "thought": str(dec.get("thought") or "").strip(),
+            "content": str(dec.get("response") or "").strip(),
+            "tool_calls": parsed_tcs,
+            "raw_tool_calls": raw_tcs,
+            "finish_reason": "tool_calls" if parsed_tcs else "stop",
+            "usage": {},
+        }
+
+    async def run(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        tools_schema: List[Dict[str, Any]],
+        max_steps: int = 16,
+        attached_image: Optional[str] = None,
+        stop_on_create_plan: bool = False,
+        require_plan_call: bool = False,
+        vision_provider: Any = None,
+        lang: str = "en",
+        history_messages: Optional[List[Dict[str, Any]]] = None,
+    ) -> AgentRunResult:
+        initial_content: Any = (
+            [
+                {"type": "text", "text": user_prompt},
+                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{attached_image}"}},
+            ]
+            if attached_image else user_prompt
+        )
+        messages: List[Dict[str, Any]] = [
+            {"role": "system", "content": system_prompt},
+        ]
+        user_req_tail = user_prompt.rsplit("User Request:\n", 1)[-1].strip() if "User Request:\n" in user_prompt else user_prompt.strip()
+        raw_hist = list(history_messages or [])[-12:]
+        for h_idx, h_msg in enumerate(raw_hist):
+            if not isinstance(h_msg, dict):
+                continue
+            role = "user" if str(h_msg.get("role") or "").lower() == "user" else "assistant"
+            txt = str(h_msg.get("content") or h_msg.get("text") or "").strip()
+            if not txt:
+                continue
+            if h_idx == len(raw_hist) - 1 and role == "user" and txt == user_req_tail:
+                continue
+            messages.append({"role": role, "content": txt[:2000]})
+        messages.append({"role": "user", "content": initial_content})
+
+        steps_taken = 0
+        files_modified: List[str] = []
+        tool_history: List[Dict[str, Any]] = []
+        comfy_media = ""
+        last_fail_sig: Optional[Tuple[str, str, str]] = None
+        identical_fail_streak = 0
+        last_read_sig: Optional[Tuple[str, str]] = None
+        identical_read_streak = 0
+        last_any_call_sig: Optional[Tuple[str, str]] = None
+        identical_any_call_streak = 0
+        read_counts: Dict[Tuple[str, str], int] = {}
+        wrapup_nudged = False
+        failure_nudged_once = False
+        plan_nudged_once = False
+        empty_nudged_once = False
+        loop = asyncio.get_running_loop()
+
+        def _on_live_thought(live_text: str) -> None:
+            if not live_text or not hasattr(self.bus, "broadcast_raw") or loop.is_closed():
+                return
+            try:
+                coro = self.bus.broadcast_raw({"type": "thought", "live": True, "text": live_text})
+                try:
+                    asyncio.run_coroutine_threadsafe(coro, loop)
+                except Exception:
+                    coro.close()
+            except Exception:
+                pass
+
+        for step_idx in range(max_steps):
+            if self.freeze_controller.is_frozen:
+                await self.freeze_controller.wait_if_frozen()
+            if self._is_cancelled():
+                return AgentRunResult(ok=False, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, aborted=True)
+
+            steer_msg = self._pop_steering()
+            if steer_msg:
+                messages.append({"role": "user", "content": f"[URGENT USER STEERING]: {steer_msg}"})
+
+            self.prune_messages(messages, self._context_window())
+            await self._broadcast_raw({"type": "thought_reset"})
+            await self._set_state(EngineState.THINKING)
+
+            turn_temp = 0.35 if (identical_fail_streak > 0 or (tool_history and not tool_history[-1]["ok"])) else 0.2
+            try:
+                turn_res = await self._call_llm_turn(messages, tools_schema, _on_live_thought, temperature=turn_temp)
+            except asyncio.CancelledError:
+                if self._is_cancelled():
+                    raise
+                steer_now = self._pop_steering()
+                if steer_now:
+                    messages.append({"role": "user", "content": f"[URGENT USER STEERING]: {steer_now}"})
+                    continue
+                raise
+            await self._broadcast_raw({"type": "context_stats", **self._emit_context_stats(messages, steps_taken)})
+
+            if self._is_cancelled():
+                return AgentRunResult(ok=False, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, aborted=True)
+
+            if not isinstance(turn_res, dict):
+                err_txt = str(getattr(self.llm, "last_error", "") or "LLM did not return a valid response.")
+                return AgentRunResult(ok=False, final_text=err_txt, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, error=err_txt)
+
+            thought = str(turn_res.get("thought") or "").strip()
+            content = str(turn_res.get("content") or "").strip()
+            tcalls = turn_res.get("tool_calls") or []
+            raw_tcalls = turn_res.get("raw_tool_calls") or []
+
+            if thought:
+                await self.bus.publish(Thought(type="thought", text=thought))
+
+            if tcalls:
+                messages.append({
+                    "role": "assistant",
+                    "content": content or None,
+                    "tool_calls": raw_tcalls,
+                })
+                pending_images: List[str] = []
+                halt_error = ""
+
+                for idx, tc in enumerate(tcalls):
+                    tc_id = str(tc.get("id") or f"call_{idx}")
+                    raw_name = str(tc.get("name") or "").strip()
+                    parse_err = str(tc.get("parse_error") or "").strip()
+
+                    if self._is_cancelled():
+                        for rem in tcalls[idx:]:
+                            messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(cancelled)"})
+                        return AgentRunResult(ok=False, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, aborted=True)
+
+                    if parse_err or not raw_name:
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tc_id,
+                            "name": raw_name or "tool",
+                            "content": f"ERROR: invalid tool arguments JSON ({parse_err or 'missing name'}). Retry with valid JSON.",
+                        })
+                        continue
+
+                    t_name, t_args = self.normalize_tool_call(raw_name, tc.get("args"))
+                    steps_taken += 1
+
+                    try:
+                        any_sig = (t_name, json.dumps(t_args, sort_keys=True, ensure_ascii=False))
+                    except Exception:
+                        any_sig = (t_name, str(t_args))
+
+                    if any_sig == last_any_call_sig:
+                        identical_any_call_streak += 1
+                    else:
+                        last_any_call_sig = any_sig
+                        identical_any_call_streak = 1
+
+                    if identical_any_call_streak >= 2:
+                        dup_err = "Duplicate identical tool call blocked. Do not repeat the exact same call; proceed to the next step or answer the user directly."
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tc_id,
+                            "name": t_name,
+                            "content": dup_err,
+                        })
+                        tool_history.append({
+                            "name": t_name,
+                            "args": dict(t_args),
+                            "ok": False,
+                            "summary": f"{t_name}(duplicate) -> BLOCKED",
+                            "output_preview": dup_err,
+                        })
+                        if identical_any_call_streak >= 3:
+                            halt_error = dup_err
+                            for rem in tcalls[idx + 1:]:
+                                messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(halted)"})
+                            break
+                        continue
+
+                    ok_flag, result_text, img_b64, raw_dict = await self._execute_single_tool(
+                        t_name, t_args, vision_provider=vision_provider, lang=lang
+                    )
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tc_id,
+                        "name": t_name,
+                        "content": result_text,
+                    })
+
+                    summary_str = f"{t_name}({self.format_compact_args(t_name, t_args)}) -> {'OK' if ok_flag else 'FAILED'}"
+                    tool_history.append({
+                        "name": t_name,
+                        "args": dict(t_args),
+                        "ok": ok_flag,
+                        "summary": summary_str,
+                        "output_preview": result_text[:900],
+                    })
+                    if self._on_step_recorded:
+                        try:
+                            self._on_step_recorded(summary_str, {"name": t_name, "args": dict(t_args), "ok": ok_flag, "error_sig": "" if ok_flag else result_text[:200]}, ok_flag)
+                        except Exception:
+                            pass
+
+                    if ok_flag and t_name in self._MUTATING_TOOLS:
+                        fpath = str(t_args.get("path") or "").strip()
+                        if fpath and fpath not in files_modified:
+                            files_modified.append(fpath)
+
+                    if ok_flag and (t_name in self._MUTATING_TOOLS or t_name == "run_command"):
+                        read_counts.clear()
+
+                    if ok_flag and t_name in ("comfyui", "comfyui_control", "comfyui_studio_run") and "/view?" in result_text:
+                        pm = re.search(r"\[USED_PROMPT\][\s\S]*?\[/USED_PROMPT\]", result_text)
+                        mlines = [ln.strip() for ln in result_text.splitlines() if re.search(r"(!\[[^\]]*\]\(https?://[^)]+\)|\[[^\]]+\]\(file:///[^)]+\))", ln)]
+                        if mlines:
+                            comfy_media = (f"{pm.group(0)}\n" if pm else "") + "\n".join(mlines)
+
+                    if img_b64:
+                        pending_images.append(img_b64)
+
+                    if ok_flag and stop_on_create_plan and t_name == "create_plan":
+                        for rem in tcalls[idx + 1:]:
+                            messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(skipped after plan creation)"})
+                        plan_state = raw_dict.get("state") if isinstance(raw_dict, dict) else None
+                        return AgentRunResult(
+                            ok=True,
+                            final_text=content or result_text,
+                            steps_taken=steps_taken,
+                            files_modified=files_modified,
+                            tool_history=tool_history,
+                            created_plan=plan_state,
+                        )
+
+                    # Minimal honest loop protection: 3 consecutive identical failures or 3 identical consecutive reads
+                    if ok_flag:
+                        last_fail_sig = None
+                        identical_fail_streak = 0
+                        if t_name in self._READ_TOOLS:
+                            r_sig = (t_name, json.dumps(t_args, sort_keys=True, ensure_ascii=False))
+                            read_counts[r_sig] = read_counts.get(r_sig, 0) + 1
+                            if read_counts[r_sig] >= 3 and messages and messages[-1].get("role") == "tool":
+                                messages[-1]["content"] = (
+                                    str(messages[-1]["content"])
+                                    + "\n[Note: You already read this exact file/range with no edits since; proceed to edit or run verification instead of re-reading.]"
+                                )
+                            if r_sig == last_read_sig:
+                                identical_read_streak += 1
+                            else:
+                                last_read_sig = r_sig
+                                identical_read_streak = 1
+                            if identical_read_streak >= 3:
+                                halt_error = f"Repeated identical read '{t_name}' 3 times in a row without progress."
+                                for rem in tcalls[idx + 1:]:
+                                    messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(halted)"})
+                                break
+                        else:
+                            last_read_sig = None
+                            identical_read_streak = 0
+                    else:
+                        last_read_sig = None
+                        identical_read_streak = 0
+                        sig_arg = str(t_args.get("path") or "").strip().lower() if t_name in self._MUTATING_TOOLS else json.dumps(t_args, sort_keys=True, ensure_ascii=False)
+                        f_sig = (t_name, sig_arg, re.sub(r"\s+", " ", result_text)[:120].lower())
+                        if f_sig == last_fail_sig:
+                            identical_fail_streak += 1
+                        else:
+                            last_fail_sig = f_sig
+                            identical_fail_streak = 1
+                        if identical_fail_streak >= 3:
+                            halt_error = result_text[:600]
+                            for rem in tcalls[idx + 1:]:
+                                messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(halted)"})
+                            break
+
+                    extra_steer = self._pop_steering()
+                    if extra_steer:
+                        for rem in tcalls[idx + 1:]:
+                            messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(preempted by user steering)"})
+                        messages.append({"role": "user", "content": f"[URGENT USER STEERING]: {extra_steer}"})
+                        break
+
+                if halt_error:
+                    return AgentRunResult(
+                        ok=False,
+                        final_text=t_msg("loop_halted_3x", lang, error=halt_error),
+                        steps_taken=steps_taken,
+                        files_modified=files_modified,
+                        tool_history=tool_history,
+                        error=halt_error,
+                    )
+
+                for b64_img in pending_images:
+                    messages.append({
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": "Attached image from tool inspection/screenshot:"},
+                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}},
+                        ],
+                    })
+                if not stop_on_create_plan and not wrapup_nudged and max_steps >= 8 and step_idx == max_steps - 2:
+                    wrapup_nudged = True
+                    messages.append({
+                        "role": "user",
+                        "content": "[Stage step budget notice: 2 turns remaining in this stage. Apply your targeted fix and run the verification check now, or summarize exact remaining issues.]",
+                    })
+                continue
+
+            # Model returned no tool calls
+            if content:
+                messages.append({"role": "assistant", "content": content})
+                if stop_on_create_plan and require_plan_call and not plan_nudged_once:
+                    plan_nudged_once = True
+                    messages.append({
+                        "role": "user",
+                        "content": "Do not output a text plan or start writing files directly. Call `create_plan(objective, tasks, rules)` now to organize the work into 2-6 small verifiable stages.",
+                    })
+                    continue
+                if tool_history and not tool_history[-1]["ok"] and not failure_nudged_once:
+                    failure_nudged_once = True
+                    messages.append({
+                        "role": "user",
+                        "content": "The last tool failed. Diagnose the exact error and call a tool right now to fix or retry cleanly (only reply with plain text if the error genuinely cannot be resolved without user intervention).",
+                    })
+                    continue
+                return AgentRunResult(
+                    ok=True,
+                    final_text=content,
+                    steps_taken=steps_taken,
+                    files_modified=files_modified,
+                    tool_history=tool_history,
+                    comfy_media=comfy_media,
+                )
+
+            if not empty_nudged_once:
+                empty_nudged_once = True
+                messages.append({"role": "user", "content": "Execute the required tool call or provide your final answer."})
+                continue
+            return AgentRunResult(
+                ok=bool(tool_history and tool_history[-1]["ok"]),
+                final_text=t_msg("steps_completed_default", lang) if tool_history else t_msg("empty_model_response", lang),
+                steps_taken=steps_taken,
+                files_modified=files_modified,
+                tool_history=tool_history,
+                comfy_media=comfy_media,
+            )
+
+        return AgentRunResult(
+            ok=False,
+            final_text=t_msg("max_steps_reached", lang, max_steps=max_steps),
+            steps_taken=steps_taken,
+            files_modified=files_modified,
+            tool_history=tool_history,
+            error=f"max_steps ({max_steps}) reached",
+            comfy_media=comfy_media,
+        )
