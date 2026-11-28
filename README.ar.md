@@ -1,13 +1,23 @@
 # TaliGent NextGen
+<div align="center">
 
-[English](README.md) | **العربية**
+# 🧠 TaliGent NextGen
+
+**English** | [العربية](README.ar.md)
+
+<br>
 
 ![TaliGent NextGen Banner](repository-open-graph-template.png)
 
+<br>
 
+**TaliGent** 
 وكيل ذكاء اصطناعي محلي لنظام ويندوز للتحكم بسطح المكتب، إدارة الملفات والمشاريع البرمجية، وتنفيذ المهام عن بُعد عبر واتساب.
 
 يتكون المشروع من خادم خلفي غير متزامن مكتوب بلغة Python يتواصل عبر WebSocket (`ws://127.0.0.1:8765`) مع واجهة سطح مكتب مبنية بـ React و Electron بتصميم زجاجي شفاف (Aero Glass)، بالإضافة إلى واجهة سطر أوامر (CLI) تعمل على نفس المحرك.
+
+
+</div>
 
 ---
 
