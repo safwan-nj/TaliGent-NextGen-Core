@@ -396,8 +396,8 @@ def main():
     # Copy Root Scripts & Utilities (Clean and unified, including CLI engine & docs)
     for root_file in [
         "headless_server.py", "run_desktop.py", "run_desktop.bat",
-        "cli_launcher.py", "run_cli.bat", "CLI_HELP.md",
-        "doctor.py", "doctor.bat", "install_app.py", "install_app.bat", "README.md"
+        "cli_launcher.py", "run_cli.bat", "CLI_HELP.md", "requirements.txt",
+        "doctor.py", "doctor.bat", "install_app.py", "install_app.bat", "README.md", "README.ar.md"
     ]:
         src_f = project_root / root_file
         if src_f.exists():

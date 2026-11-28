@@ -1,6 +1,6 @@
-# 📘 TaliGent-NextGen CLI — الدليل المرجعي الشامل للأوامر والتحكم
+# مرجع أوامر الطرفية (TaliGent CLI)
 
-تعمل واجهة سطر الأوامر (**CLI**) في [cli_launcher.py](cli_launcher.py) على **نفس المحرك الأساسي** (`CoreEngine`) وسجل الأدوات (`ToolRegistry`) ونظام الصلاحيات والرؤية والشخصيات الذي يعتمد عليه المساعد الطافي في `web_ui` (`headless_server.py`).
+تعمل واجهة سطر الأوامر في [cli_launcher.py](cli_launcher.py) على نفس المحرك الأساسي (`CoreEngine`) وسجل الأدوات (`ToolRegistry`) ونظام الصلاحيات المستخدم في واجهة سطح المكتب.
 
 ---
 
