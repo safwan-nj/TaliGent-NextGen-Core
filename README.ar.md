@@ -1,4 +1,3 @@
-# TaliGent NextGen
 <div align="center">
 
 # 🧠 TaliGent NextGen
