@@ -120,8 +120,13 @@ function SpotlightApp() {
   const [isStudioOpen, setIsStudioOpen] = useState(false);
 
   // Live UI self-configuration commands triggered by taligent_self_control tool
+  const lastUiCommandTsRef = useRef(0);
   useEffect(() => {
     if (!uiCommand || !uiCommand.command) return;
+    const cmdTs = uiCommand._ts || 0;
+    if (cmdTs && cmdTs === lastUiCommandTsRef.current) return;
+    lastUiCommandTsRef.current = cmdTs;
+
     if (uiCommand.command === 'set_language' && uiCommand.language && typeof setLanguage === 'function') {
       setLanguage(uiCommand.language);
     } else if (uiCommand.command === 'open_panel') {
@@ -129,7 +134,8 @@ function SpotlightApp() {
       else if (uiCommand.panel === 'history') setIsHistoryOpen(true);
       else if (uiCommand.panel === 'studio') setIsStudioOpen(true);
     }
-  }, [uiCommand, setLanguage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uiCommand]);
   const [isSpotlightVisible, setIsSpotlightVisible] = useState(true);
   const [subfolders, setSubfolders] = useState([]);
 
