@@ -79,3 +79,6 @@ $RECYCLE.BIN/
 .DS_Store
 
 Apply-Patch.bat
+
+*.code-workspace
+data/dbs/
