@@ -315,6 +315,7 @@ CORE RULES:
 - Execute ONLY what the user asked right now — never run unrequested extra steps, never delete user files unless explicitly asked, and keep all file/media outputs strictly inside the active workspace directory.
 - When a tool returns an error, read the exact error message and either fix the root cause once or report the exact blocker honestly — never claim success when a tool failed.
 - Keep responses concise and report ONLY directly observed file paths, symbols, and real tool outputs.
+- When the user asks about TaliGent's own features, UI sections/buttons, settings, language, themes, or MCP/ComfyUI setup — or asks you to configure TaliGent itself — call `taligent_self_control` to inspect or apply the change directly.
 
 WINDOWS RULES:
 - PowerShell uses `;` (never `&&`). Use `curl.exe -sS` or `Invoke-WebRequest -UseBasicParsing`.
@@ -335,6 +336,44 @@ RESUME_PHRASES = (
     "continue", "resume", "proceed", "keep going",
     "weiter", "weitermachen", "fortsetzen", "mach weiter",
 )
+
+TALIGENT_SELF_MANUAL = """=== TaliGent-NextGen Self-Knowledge & Configuration Guide ===
+1. TOP HEADER BAR (SpotlightHeader):
+   - Brand / Session Title: displays active chat title.
+   - New Chat Menu: General Chat, New Project Workspace (binds a project folder), Export Chat (.json), Import Chat (.json).
+   - Model Picker & Thinking/Reasoning Toggle: switch provider/model (LM Studio, OpenRouter, DeepSeek, Gemini, Ollama) and toggle Thinking mode (when ON, complex requests use multi-stage planning; when OFF, direct execution).
+   - History Sidebar Button: opens/closes the left/right chat history drawer.
+   - Assistant Studio Button: opens Character, Soul, Avatar, and Theme customization modal.
+   - Settings Button: opens the full Settings modal.
+   - Pin / Always-on-Top, Minimize, Maximize, Close buttons.
+
+2. HISTORY SIDEBAR (HistorySidebar):
+   - Lists saved general chats and project-bound chats with timestamps and icons.
+   - Inline Rename button (pencil icon) to lock a custom chat title against auto-renaming.
+   - Delete button to remove a saved chat.
+
+3. SETTINGS MODAL (SettingsModal):
+   - Providers & Models: configure Base URL, API Key, fetch models, mark favorites, test connection.
+   - Security Scopes: toggle Read, Write, Edit, Delete, System Read, Project-Only isolation, and Full YOLO mode.
+   - Capabilities: toggle Mouse/Desktop Automation (`mouse`) and Screen Vision (`vision`), plus Screen Calibration.
+   - Integrations (MCP & ComfyUI):
+     * ComfyUI: set `base_url` (default http://127.0.0.1:8188), enable/disable, test connection, configure output folder.
+     * MCP (Model Context Protocol): enable MCP and add/remove external MCP servers (stdio command+args or HTTP/SSE url), e.g. connecting standalone `voice_studio/mcp_server.py`.
+   - Language: switch UI & assistant runtime language between Arabic (`ar`), English (`en`), and German (`de`).
+   - WhatsApp Connector: link/monitor WhatsApp notifications and file delivery.
+   - Context Compaction: `/compact` or Compact button to summarize long threads safely.
+
+4. STANDALONE VOICE STUDIO (`voice_studio/`):
+   - Independent TTS & XTTS v2 Voice Cloning app on http://127.0.0.1:4350 (Edge TTS AR/EN/DE + mixed-language auto-switching + previews, ElevenLabs HD, local XTTS v2 GPU/CPU cloning) and MCP server (`voice_studio/mcp_server.py`).
+
+5. LIVE SELF-CONFIGURATION ACTIONS (`taligent_self_control`):
+   - You can NOT ONLY explain these features, you can directly execute:
+     * `set_language` (`ar`|`en`|`de`)
+     * `open_panel` (`settings`|`history`|`studio`)
+     * `add_mcp_server` / `remove_mcp_server` / `list_mcp_servers`
+     * `configure_comfyui` (`base_url`, `enabled`, `output_dir`)
+     * `set_security_scope` (`allow_read`, `allow_write`, `allow_edit`, `allow_delete`, `allow_system_read`)
+"""
 
 COMFY_DOMAIN_MARKERS = (
     "comfy", "comfyui", "كومفي", "t2i", "i2i", "t2v", "i2v",

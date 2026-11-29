@@ -13,9 +13,10 @@ import { useI18n } from './hooks/useI18n.js';
 import { getTranslation } from './i18n/translations.js';
 
 function SpotlightApp() {
-  const { t } = useI18n();
+  const { t, setLanguage } = useI18n();
   const {
     isConnected,
+    uiCommand,
     agentStatus,
     thoughts,
     messages,
@@ -117,6 +118,18 @@ function SpotlightApp() {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isStudioOpen, setIsStudioOpen] = useState(false);
+
+  // Live UI self-configuration commands triggered by taligent_self_control tool
+  useEffect(() => {
+    if (!uiCommand || !uiCommand.command) return;
+    if (uiCommand.command === 'set_language' && uiCommand.language && typeof setLanguage === 'function') {
+      setLanguage(uiCommand.language);
+    } else if (uiCommand.command === 'open_panel') {
+      if (uiCommand.panel === 'settings') setIsSettingsOpen(true);
+      else if (uiCommand.panel === 'history') setIsHistoryOpen(true);
+      else if (uiCommand.panel === 'studio') setIsStudioOpen(true);
+    }
+  }, [uiCommand, setLanguage]);
   const [isSpotlightVisible, setIsSpotlightVisible] = useState(true);
   const [subfolders, setSubfolders] = useState([]);
 

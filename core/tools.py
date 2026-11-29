@@ -138,6 +138,9 @@ class ToolRegistry:
         # 13. On-Demand BrainDB Knowledge & Error Recovery Retrieval
         self.register("search_brain", self._search_brain_handler)
 
+        # 14. Self-Knowledge & Live Self-Configuration Control
+        self.register("taligent_self_control", self._taligent_self_control_handler)
+
     def register(self, name: str, func: Callable):
         self.tools[name] = func
         logger.info(f"Registered tool: {name}")
@@ -2202,6 +2205,172 @@ class ToolRegistry:
             return {"ok": True, "output": "No matching specialized playbook or error solution found in BrainDB."}
         return {"ok": True, "output": "\n\n".join(parts)}
 
+    async def _taligent_self_control_handler(
+        self,
+        action: str = "describe_self",
+        language: str = "",
+        panel: str = "",
+        name: str = "",
+        command: str = "",
+        args: Optional[List[str]] = None,
+        url: str = "",
+        enabled: Optional[bool] = None,
+        base_url: str = "",
+        output_dir: str = "",
+        allow_read: Optional[bool] = None,
+        allow_write: Optional[bool] = None,
+        allow_edit: Optional[bool] = None,
+        allow_delete: Optional[bool] = None,
+        allow_system_read: Optional[bool] = None,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        """Inspect TaliGent's own full capabilities/UI/settings or apply live self-configuration changes."""
+        import core.bus as _cb
+        from core.capabilities import capabilities
+        from core.integrations import integrations_manager
+        from core.strings import TALIGENT_SELF_MANUAL
+
+        act = str(action or "describe_self").strip().lower()
+        bm = getattr(_cb, "bus_manager", None)
+
+        async def _bcast(payload: Dict[str, Any]) -> None:
+            if bm and hasattr(bm, "broadcast_raw"):
+                try:
+                    await bm.broadcast_raw(payload)
+                except Exception:
+                    pass
+
+        if act in ("describe_self", "help", "status", "info"):
+            cfg = integrations_manager.load_config()
+            live_state = {
+                "workspace_root": capabilities.workspace_root,
+                "ui_language": getattr(capabilities, "ui_language", "en") or "en",
+                "capabilities": {
+                    "mouse_enabled": bool(capabilities.mouse_enabled),
+                    "vision_enabled": bool(capabilities.vision_enabled),
+                },
+                "security_scopes": {
+                    "allow_read": bool(capabilities.allow_read),
+                    "allow_write": bool(capabilities.allow_write),
+                    "allow_edit": bool(capabilities.allow_edit),
+                    "allow_delete": bool(capabilities.allow_delete),
+                    "allow_system_read": bool(capabilities.allow_system_read),
+                    "full_yolo": bool(capabilities.full_yolo),
+                },
+                "comfyui": cfg.get("comfyui", {}),
+                "mcp": cfg.get("mcp", {}),
+            }
+            return {
+                "ok": True,
+                "output": f"{TALIGENT_SELF_MANUAL}\n\n=== LIVE CURRENT STATE ===\n{json.dumps(live_state, ensure_ascii=False, indent=2)}",
+            }
+
+        if act == "set_language":
+            lang_code = str(language or kwargs.get("lang") or "").strip().lower()[:2]
+            if lang_code not in ("ar", "en", "de"):
+                return {"ok": False, "error": "Supported languages are 'ar', 'en', or 'de'."}
+            setattr(capabilities, "ui_language", lang_code)
+            await _bcast({"type": "ui_command", "command": "set_language", "language": lang_code})
+            return {"ok": True, "output": f"Language switched live to '{lang_code}'."}
+
+        if act == "open_panel":
+            p_name = str(panel or kwargs.get("target") or "settings").strip().lower()
+            if p_name not in ("settings", "history", "studio"):
+                return {"ok": False, "error": "Supported panels are 'settings', 'history', or 'studio'."}
+            await _bcast({"type": "ui_command", "command": "open_panel", "panel": p_name})
+            return {"ok": True, "output": f"Opened UI panel '{p_name}'."}
+
+        if act == "list_mcp_servers":
+            cfg = integrations_manager.load_config()
+            return {"ok": True, "output": json.dumps(cfg.get("mcp", {}), ensure_ascii=False, indent=2)}
+
+        if act == "add_mcp_server":
+            srv_name = str(name or "").strip()
+            if not srv_name:
+                return {"ok": False, "error": "Missing required MCP server 'name'."}
+            cfg = integrations_manager.load_config()
+            mcp_cfg = cfg.setdefault("mcp", {"enabled": True, "servers": []})
+            servers = [s for s in (mcp_cfg.get("servers") or []) if isinstance(s, dict) and s.get("name") != srv_name]
+            entry: Dict[str, Any] = {"name": srv_name, "enabled": True if enabled is None else bool(enabled)}
+            if command:
+                entry["transport"] = "stdio"
+                entry["command"] = str(command).strip()
+                entry["args"] = [str(a) for a in (args or [])]
+            elif url:
+                entry["transport"] = "http"
+                entry["url"] = str(url).strip()
+            else:
+                return {"ok": False, "error": "Provide either 'command' (stdio) or 'url' (http/sse) for the MCP server."}
+            servers.append(entry)
+            mcp_cfg["enabled"] = True
+            mcp_cfg["servers"] = servers
+            saved = integrations_manager.save_config(cfg)
+            await _bcast({
+                "type": "integrations_config_saved",
+                "status": "ok",
+                "config": saved,
+                "comfyui_output_dir_resolved": str(integrations_manager.get_comfyui_output_dir()),
+            })
+            return {"ok": True, "output": f"MCP server '{srv_name}' saved and enabled:\n{json.dumps(entry, ensure_ascii=False, indent=2)}"}
+
+        if act == "remove_mcp_server":
+            srv_name = str(name or "").strip()
+            if not srv_name:
+                return {"ok": False, "error": "Missing MCP server 'name' to remove."}
+            cfg = integrations_manager.load_config()
+            mcp_cfg = cfg.setdefault("mcp", {"enabled": False, "servers": []})
+            before = len(mcp_cfg.get("servers") or [])
+            mcp_cfg["servers"] = [s for s in (mcp_cfg.get("servers") or []) if not (isinstance(s, dict) and s.get("name") == srv_name)]
+            if len(mcp_cfg["servers"]) == before:
+                return {"ok": False, "error": f"MCP server '{srv_name}' not found."}
+            saved = integrations_manager.save_config(cfg)
+            await _bcast({
+                "type": "integrations_config_saved",
+                "status": "ok",
+                "config": saved,
+                "comfyui_output_dir_resolved": str(integrations_manager.get_comfyui_output_dir()),
+            })
+            return {"ok": True, "output": f"Removed MCP server '{srv_name}'."}
+
+        if act == "configure_comfyui":
+            cfg = integrations_manager.load_config()
+            c_cfg = cfg.setdefault("comfyui", {})
+            if enabled is not None:
+                c_cfg["enabled"] = bool(enabled)
+            if base_url:
+                c_cfg["base_url"] = str(base_url).strip().rstrip("/")
+            if output_dir:
+                c_cfg["output_dir"] = str(output_dir).strip()
+            saved = integrations_manager.save_config(cfg)
+            await _bcast({
+                "type": "integrations_config_saved",
+                "status": "ok",
+                "config": saved,
+                "comfyui_output_dir_resolved": str(integrations_manager.get_comfyui_output_dir()),
+            })
+            return {"ok": True, "output": f"ComfyUI config updated:\n{json.dumps(saved.get('comfyui'), ensure_ascii=False, indent=2)}"}
+
+        if act == "set_security_scope":
+            capabilities.set_security_scopes(
+                allow_read=capabilities.allow_read if allow_read is None else bool(allow_read),
+                allow_write=capabilities.allow_write if allow_write is None else bool(allow_write),
+                allow_edit=capabilities.allow_edit if allow_edit is None else bool(allow_edit),
+                allow_delete=capabilities.allow_delete if allow_delete is None else bool(allow_delete),
+                allow_system_read=capabilities.allow_system_read if allow_system_read is None else bool(allow_system_read),
+            )
+            scopes_out = {
+                "allow_read": capabilities.allow_read,
+                "allow_write": capabilities.allow_write,
+                "allow_edit": capabilities.allow_edit,
+                "allow_delete": capabilities.allow_delete,
+                "allow_system_read": capabilities.allow_system_read,
+                "full_yolo": capabilities.full_yolo,
+            }
+            await _bcast({"type": "security_updated", "scopes": scopes_out})
+            return {"ok": True, "output": f"Security scopes updated:\n{json.dumps(scopes_out, ensure_ascii=False, indent=2)}"}
+
+        return {"ok": False, "error": f"Unknown taligent_self_control action: '{act}'."}
+
     @staticmethod
     def _schema(name: str, description: str, properties: Dict[str, Any], required: Optional[List[str]] = None) -> Dict[str, Any]:
         params: Dict[str, Any] = {"type": "object", "properties": properties}
@@ -2362,6 +2531,23 @@ class ToolRegistry:
         _add(s("inspect_image", "Load a local image (.png/.jpg/.webp) into vision for visual verification.", {
             "path": {"type": "string"},
         }, ["path"]))
+        _add(s("taligent_self_control", "Inspect TaliGent's own full features/UI/settings or directly configure language, UI panels, MCP servers, ComfyUI, and security scopes.", {
+            "action": {"type": "string", "enum": ["describe_self", "set_language", "open_panel", "list_mcp_servers", "add_mcp_server", "remove_mcp_server", "configure_comfyui", "set_security_scope"]},
+            "language": {"type": "string", "enum": ["ar", "en", "de"]},
+            "panel": {"type": "string", "enum": ["settings", "history", "studio"]},
+            "name": {"type": "string"},
+            "command": {"type": "string"},
+            "args": {"type": "array", "items": {"type": "string"}},
+            "url": {"type": "string"},
+            "enabled": {"type": "boolean"},
+            "base_url": {"type": "string"},
+            "output_dir": {"type": "string"},
+            "allow_read": {"type": "boolean"},
+            "allow_write": {"type": "boolean"},
+            "allow_edit": {"type": "boolean"},
+            "allow_delete": {"type": "boolean"},
+            "allow_system_read": {"type": "boolean"},
+        }, ["action"]))
         if include_gui:
             _add(s("manage_window", "List, focus, maximize, minimize, restore, or close desktop windows.", {
                 "title": {"type": "string"},

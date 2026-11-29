@@ -126,6 +126,7 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
 
   // Auto-generated concise session title from Engine
   const [autoSessionTitle, setAutoSessionTitle] = useState('');
+  const [uiCommand, setUiCommand] = useState(null);
 
   // Live Watcher Subagent Status for long-running background GPU/ComfyUI jobs
   const [watcherStatus, setWatcherStatus] = useState(null);
@@ -891,6 +892,9 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
               if (data.title) {
                 setAutoSessionTitle(String(data.title).trim());
               }
+              break;
+            case 'ui_command':
+              setUiCommand({ ...data, _ts: Date.now() });
               break;
             case 'watcher_status':
               if (data.active) {
@@ -1763,6 +1767,7 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
 
   return {
     isConnected,
+    uiCommand,
     agentStatus,
     thoughts,
     messages,
