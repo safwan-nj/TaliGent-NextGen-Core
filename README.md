@@ -8,8 +8,6 @@
 
 ![TaliGent NextGen Banner](repository-open-graph-template.png)
 
-### 🎬 Watch TaliGent in Action (Under 1 Minute)
-https://github.com/user-attachments/assets/43c8da0a-53a4-4843-a99c-7ff9a2624990
 
 <br>
 
@@ -18,6 +16,9 @@ https://github.com/user-attachments/assets/43c8da0a-53a4-4843-a99c-7ff9a2624990
 
 </div>
 
+### 🎬 Watch TaliGent in Action (Under 1 Minute)
+
+https://github.com/user-attachments/assets/43c8da0a-53a4-4843-a99c-7ff9a2624990
 
 ---
 
