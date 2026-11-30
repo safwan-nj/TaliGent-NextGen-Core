@@ -14,6 +14,9 @@
 
 يتكون المشروع من خادم خلفي غير متزامن مكتوب بلغة Python يتواصل عبر WebSocket (`ws://127.0.0.1:8765`) مع واجهة سطح مكتب مبنية بـ React و Electron بتصميم زجاجي شفاف (Aero Glass)، بالإضافة إلى واجهة سطر أوامر (CLI) تعمل على نفس المحرك.
 
+### 🎬 Watch TaliGent in Action (Under 1 Minute)
+[https://github.com/user-attachments/assets/43c8da0a-53a4-4843-a99c-7ff9a2624990](https://github.com/user-attachments/assets/6f6c0406-3b08-4d7a-ab11-a5f3f134eff1)
+
 </div>
 
 ---
