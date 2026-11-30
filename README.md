@@ -8,7 +8,11 @@
 
 ![TaliGent NextGen Banner](repository-open-graph-template.png)
 
+### 🎬 Watch TaliGent in Action (Under 1 Minute)
+https://github.com/user-attachments/assets/43c8da0a-53a4-4843-a99c-7ff9a2624990
+
 <br>
+
 
 **TaliGent** is a local-first desktop AI agent for Windows. It pairs an async Python backend with an Electron and React glass UI, combining Windows UI Automation, screen vision, scoped file/terminal tools, and a WhatsApp bridge so you can run tasks from your desktop or trigger them remotely from your phone.
 
