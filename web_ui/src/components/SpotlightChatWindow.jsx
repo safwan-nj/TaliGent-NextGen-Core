@@ -270,6 +270,7 @@ export default function SpotlightChatWindow({
               isThinking={isThinking}
               isExecuting={isExecuting}
               watcherStatus={watcherStatus}
+              onStopExecution={onStopExecution}
               thoughts={thoughts}
               onRetryMessage={onRetryMessage}
               onReplyMessage={onReplyMessage}

@@ -569,10 +569,9 @@ export default function SpotlightInputBar({
               title={t('shareScreen')}
             >
               <FiMonitor size={14} />
-              <span>{t('shareScreen')}</span>
             </button>
 
-            {/* 3. Reasoning On/Off Toggle */}
+            {/* 3. Orchestrator On/Off Toggle */}
             {onToggleReasoning && (
               <button
                 onClick={() => onToggleReasoning()}
@@ -581,8 +580,8 @@ export default function SpotlightInputBar({
                   reasoningEnabled ? 'bg-white/10' : 'bg-white/5 text-slate-500 border-white/5 line-through'
                 }`}
                 title={reasoningEnabled
-                  ? t('reasoningOnTooltip')
-                  : t('reasoningOffTooltip')}
+                  ? 'Orchestrator: ON'
+                  : 'Orchestrator: OFF'}
               >
                 <FiCpu size={12} />
                 <span>{/* {t('thinkShort')} */}</span>

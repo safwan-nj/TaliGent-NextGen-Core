@@ -1,3 +1,4 @@
+import time
 import logging
 import os
 from pathlib import Path
@@ -287,129 +288,157 @@ class TaskOrchestrator:
         last_comfy_media = ""
         img_pending = attached_image
         stage_lang = lang or self._resolve_lang(plan_state.get("objective") or user_note)
+        plan_t0 = time.monotonic()
 
-        while True:
-            if self._is_cancelled():
-                return AgentRunResult(ok=False, steps_taken=total_steps, files_modified=all_files, tool_history=all_history, aborted=True)
+        async def _emit_orchestrator_watcher(active: bool, text: str = "", pct: Optional[int] = None, step_info: str = "") -> None:
+            if hasattr(self.bus, "broadcast_raw"):
+                try:
+                    await self.bus.broadcast_raw({
+                        "type": "watcher_status",
+                        "active": active,
+                        "elapsed_sec": int(max(0, time.monotonic() - plan_t0)),
+                        "status_text": text,
+                        "progress_pct": pct,
+                        "step_info": step_info,
+                    })
+                except Exception:
+                    pass
 
-            plan_state = TaskStore.load(ws_root, fallback_state=self._session_plan)
-            task = TaskStore.next_pending_task(plan_state, include_failed=resume_failed)
-            resume_failed = False
-            if not task:
-                break
+        try:
+            while True:
+                if self._is_cancelled():
+                    return AgentRunResult(ok=False, steps_taken=total_steps, files_modified=all_files, tool_history=all_history, aborted=True)
 
-            tasks = plan_state.get("tasks") or []
-            total_tasks = len(tasks)
-            tid = str(task.get("id"))
-            pos_idx = next((i for i, t in enumerate(tasks, 1) if str(t.get("id")) == tid), 1)
+                plan_state = TaskStore.load(ws_root, fallback_state=self._session_plan)
+                task = TaskStore.next_pending_task(plan_state, include_failed=resume_failed)
+                resume_failed = False
+                if not task:
+                    break
 
-            TaskStore.update_task(tid, "in_progress", workspace_root=ws_root, fallback_state=self._session_plan)
-            plan_state = TaskStore.load(ws_root, fallback_state=self._session_plan)
+                tasks = plan_state.get("tasks") or []
+                total_tasks = len(tasks)
+                tid = str(task.get("id"))
+                pos_idx = next((i for i, t in enumerate(tasks, 1) if str(t.get("id")) == tid), 1)
 
-            await self.bus.publish(Thought(
-                type="thought",
-                text=t_msg("stage_progress", stage_lang, pos=pos_idx, total=total_tasks, title=task.get("title")),
-            ))
+                TaskStore.update_task(tid, "in_progress", workspace_root=ws_root, fallback_state=self._session_plan)
+                plan_state = TaskStore.load(ws_root, fallback_state=self._session_plan)
 
-            domain = self._detect_domain(f"{plan_state.get('objective', '')} {task.get('title', '')}", plan_state, ws_root)
-            sys_prompt = WORKER_SYSTEM_PROMPT + (f"\n\n{COMFYUI_MEDIA_DIRECTIVE}" if domain != "coding_app" else "")
-            worker_tools = self._tools_for(domain, "worker", f"{plan_state.get('objective', '')} {task.get('title', '')}")
+                stage_title = str(task.get("title") or tid)
+                pct_val = int(((pos_idx - 1) / max(1, total_tasks)) * 100)
+                await _emit_orchestrator_watcher(
+                    True,
+                    text=t_msg("stage_progress", stage_lang, pos=pos_idx, total=total_tasks, title=stage_title),
+                    pct=max(5, pct_val),
+                    step_info=f"Orchestrator {pos_idx}/{total_tasks}",
+                )
 
-            stage_prompt = self._build_worker_prompt(ws_root, plan_state, task, pos_idx, total_tasks, user_note=user_note)
-            _cfg_steps = int(getattr(capabilities, "max_steps", 0) or 0)
-            worker_max_steps = max(5, min(60, _cfg_steps)) if _cfg_steps > 0 else 28
-            retry_max_steps = max(5, min(60, _cfg_steps)) if _cfg_steps > 0 else 20
-            res = await self._new_loop().run(
-                system_prompt=sys_prompt,
-                user_prompt=stage_prompt,
-                tools_schema=worker_tools,
-                max_steps=worker_max_steps,
-                attached_image=img_pending,
-                stop_on_create_plan=False,
-                vision_provider=self.vision,
-                lang=stage_lang,
-            )
-            img_pending = None
-            total_steps += res.steps_taken
-            all_history.extend(res.tool_history)
-            stage_files = list(res.files_modified)
-            for f in res.files_modified:
-                if f not in all_files:
-                    all_files.append(f)
-            if res.comfy_media:
-                last_comfy_media = res.comfy_media
+                await self.bus.publish(Thought(
+                    type="thought",
+                    text=t_msg("stage_progress", stage_lang, pos=pos_idx, total=total_tasks, title=task.get("title")),
+                ))
 
-            if res.aborted:
-                return AgentRunResult(ok=False, steps_taken=total_steps, files_modified=all_files, tool_history=all_history, aborted=True)
+                domain = self._detect_domain(f"{plan_state.get('objective', '')} {task.get('title', '')}", plan_state, ws_root)
+                sys_prompt = WORKER_SYSTEM_PROMPT + (f"\n\n{COMFYUI_MEDIA_DIRECTIVE}" if domain != "coding_app" else "")
+                worker_tools = self._tools_for(domain, "worker", f"{plan_state.get('objective', '')} {task.get('title', '')}")
 
-            if not res.ok:
-                logger.info(f"Stage {tid} failed ({res.error}); retrying once in a fresh context.")
-                fresh_stage_prompt = self._build_worker_prompt(ws_root, plan_state, task, pos_idx, total_tasks, user_note=user_note)
-                retry_prompt = f"{fresh_stage_prompt}\n\n{self._build_attempt_handoff(res)}"
+                stage_prompt = self._build_worker_prompt(ws_root, plan_state, task, pos_idx, total_tasks, user_note=user_note)
+                _cfg_steps = int(getattr(capabilities, "max_steps", 0) or 0)
+                worker_max_steps = max(5, min(60, _cfg_steps)) if _cfg_steps > 0 else 28
+                retry_max_steps = max(5, min(60, _cfg_steps)) if _cfg_steps > 0 else 20
                 res = await self._new_loop().run(
                     system_prompt=sys_prompt,
-                    user_prompt=retry_prompt,
+                    user_prompt=stage_prompt,
                     tools_schema=worker_tools,
-                    max_steps=retry_max_steps,
+                    max_steps=worker_max_steps,
+                    attached_image=img_pending,
                     stop_on_create_plan=False,
                     vision_provider=self.vision,
                     lang=stage_lang,
                 )
+                img_pending = None
                 total_steps += res.steps_taken
                 all_history.extend(res.tool_history)
+                stage_files = list(res.files_modified)
                 for f in res.files_modified:
-                    if f not in stage_files:
-                        stage_files.append(f)
                     if f not in all_files:
                         all_files.append(f)
                 if res.comfy_media:
                     last_comfy_media = res.comfy_media
+
                 if res.aborted:
                     return AgentRunResult(ok=False, steps_taken=total_steps, files_modified=all_files, tool_history=all_history, aborted=True)
 
-            if res.ok:
-                last_reply = res.final_text
-                files_note = f" | Files: {', '.join(stage_files)}" if stage_files else ""
-                note = (res.final_text.strip()[:260] + files_note).strip()
-                TaskStore.update_task(tid, "done", result=note, workspace_root=ws_root, fallback_state=self._session_plan)
-                TaskStore.record_milestone(f"[Stage {tid}] {task.get('title')}{files_note}", workspace_root=ws_root, fallback_state=self._session_plan)
-            else:
-                failed_entry = next((t for t in reversed(res.tool_history) if t.get("ok") is False), None)
-                if not failed_entry:
-                    failed_entry = next(
-                        (t for t in reversed(res.tool_history) if t.get("name") == "run_command" and t.get("output_preview")),
-                        None,
+                if not res.ok:
+                    logger.info(f"Stage {tid} failed ({res.error}); retrying once in a fresh context.")
+                    fresh_stage_prompt = self._build_worker_prompt(ws_root, plan_state, task, pos_idx, total_tasks, user_note=user_note)
+                    retry_prompt = f"{fresh_stage_prompt}\n\n{self._build_attempt_handoff(res)}"
+                    res = await self._new_loop().run(
+                        system_prompt=sys_prompt,
+                        user_prompt=retry_prompt,
+                        tools_schema=worker_tools,
+                        max_steps=retry_max_steps,
+                        stop_on_create_plan=False,
+                        vision_provider=self.vision,
+                        lang=stage_lang,
                     )
-                fail_parts: List[str] = []
-                if res.error:
-                    fail_parts.append(res.error[:120])
-                elif res.final_text:
-                    fail_parts.append(res.final_text[:120])
-                if stage_files:
-                    fail_parts.append(f"Files: {', '.join(stage_files[:8])}")
-                if failed_entry and failed_entry.get("output_preview"):
-                    fail_parts.append(f"Last {failed_entry.get('name')}: {str(failed_entry['output_preview'])[:220]}")
-                fail_note = " | ".join(fail_parts)[:500]
-                TaskStore.update_task(tid, "failed", result=fail_note, workspace_root=ws_root, fallback_state=self._session_plan)
-                summary = TaskStore.render_summary(TaskStore.load(ws_root, fallback_state=self._session_plan))
-                err_body = res.final_text or res.error or t_msg("stage_failed_default", stage_lang)
-                return AgentRunResult(
-                    ok=False,
-                    final_text=t_msg(
-                        "stage_stopped",
-                        stage_lang,
-                        pos=pos_idx,
-                        total=total_tasks,
-                        title=task.get("title"),
-                        err=err_body,
-                        summary=summary,
-                    ),
-                    steps_taken=total_steps,
-                    files_modified=all_files,
-                    tool_history=all_history,
-                    error=res.error,
-                    comfy_media=last_comfy_media,
-                )
+                    total_steps += res.steps_taken
+                    all_history.extend(res.tool_history)
+                    for f in res.files_modified:
+                        if f not in stage_files:
+                            stage_files.append(f)
+                        if f not in all_files:
+                            all_files.append(f)
+                    if res.comfy_media:
+                        last_comfy_media = res.comfy_media
+                    if res.aborted:
+                        return AgentRunResult(ok=False, steps_taken=total_steps, files_modified=all_files, tool_history=all_history, aborted=True)
+
+                if res.ok:
+                    last_reply = res.final_text
+                    files_note = f" | Files: {', '.join(stage_files)}" if stage_files else ""
+                    note = (res.final_text.strip()[:260] + files_note).strip()
+                    TaskStore.update_task(tid, "done", result=note, workspace_root=ws_root, fallback_state=self._session_plan)
+                    TaskStore.record_milestone(f"[Stage {tid}] {task.get('title')}{files_note}", workspace_root=ws_root, fallback_state=self._session_plan)
+                else:
+                    failed_entry = next((t for t in reversed(res.tool_history) if t.get("ok") is False), None)
+                    if not failed_entry:
+                        failed_entry = next(
+                            (t for t in reversed(res.tool_history) if t.get("name") == "run_command" and t.get("output_preview")),
+                            None,
+                        )
+                    fail_parts: List[str] = []
+                    if res.error:
+                        fail_parts.append(res.error[:120])
+                    elif res.final_text:
+                        fail_parts.append(res.final_text[:120])
+                    if stage_files:
+                        fail_parts.append(f"Files: {', '.join(stage_files[:8])}")
+                    if failed_entry and failed_entry.get("output_preview"):
+                        fail_parts.append(f"Last {failed_entry.get('name')}: {str(failed_entry['output_preview'])[:220]}")
+                    fail_note = " | ".join(fail_parts)[:500]
+                    TaskStore.update_task(tid, "failed", result=fail_note, workspace_root=ws_root, fallback_state=self._session_plan)
+                    summary = TaskStore.render_summary(TaskStore.load(ws_root, fallback_state=self._session_plan))
+                    err_body = res.final_text or res.error or t_msg("stage_failed_default", stage_lang)
+                    return AgentRunResult(
+                        ok=False,
+                        final_text=t_msg(
+                            "stage_stopped",
+                            stage_lang,
+                            pos=pos_idx,
+                            total=total_tasks,
+                            title=task.get("title"),
+                            err=err_body,
+                            summary=summary,
+                        ),
+                        steps_taken=total_steps,
+                        files_modified=all_files,
+                        tool_history=all_history,
+                        error=res.error,
+                        comfy_media=last_comfy_media,
+                    )
+
+        finally:
+            await _emit_orchestrator_watcher(False)
 
         final_summary = TaskStore.render_summary(TaskStore.load(ws_root, fallback_state=self._session_plan))
         has_tool_failure = any(t.get("ok") is False for t in all_history)

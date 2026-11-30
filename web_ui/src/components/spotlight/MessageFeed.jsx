@@ -13,6 +13,7 @@ export default function MessageFeed({
   isThinking, 
   isExecuting = false,
   watcherStatus = null,
+  onStopExecution,
   thoughts, 
   onRetryMessage, 
   onReplyMessage,
@@ -1052,28 +1053,45 @@ export default function MessageFeed({
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
               <span>{t('longTaskWatcher')}</span>
             </div>
-            {Number(watcherStatus.elapsedSec) >= 0 && (
-              <span dir="ltr" className="px-2 py-0.5 rounded-md bg-black/40 border border-emerald-400/30 font-mono text-[11px] text-emerald-200">
-                {Math.floor(watcherStatus.elapsedSec / 60)}m {watcherStatus.elapsedSec % 60}s
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              {Number(watcherStatus.elapsedSec) >= 0 && (
+                <span dir="ltr" className="px-2 py-0.5 rounded-md bg-black/40 border border-emerald-400/30 font-mono text-[11px] text-emerald-200">
+                  {Math.floor(watcherStatus.elapsedSec / 60)}m {watcherStatus.elapsedSec % 60}s
+                </span>
+              )}
+              {typeof onStopExecution === 'function' && (
+                <button
+                  type="button"
+                  onClick={onStopExecution}
+                  className="px-2 py-0.5 rounded-md bg-red-500/20 hover:bg-red-500/40 border border-red-400/40 text-red-200 text-[11px] font-semibold cursor-pointer transition-colors"
+                  title={t('stopExecution') || 'Stop'}
+                >
+                  ⏹ {t('stopExecution') || 'إيقاف'}
+                </button>
+              )}
+            </div>
           </div>
           <div dir="auto" className="text-xs text-slate-100 leading-relaxed">
             {watcherStatus.statusText}
           </div>
-          {typeof watcherStatus.progressPct === 'number' && (
-            <div className="space-y-1">
-              <div className="w-full h-1.5 rounded-full bg-black/50 overflow-hidden border border-white/10">
+          <div className="space-y-1">
+            <div className="w-full h-1.5 rounded-full bg-black/50 overflow-hidden border border-white/10">
+              {typeof watcherStatus.progressPct === 'number' ? (
                 <div
                   style={{ width: `${Math.max(4, Math.min(100, watcherStatus.progressPct))}%` }}
                   className="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-300"
                 />
-              </div>
-              {watcherStatus.stepInfo && (
-                <div className="text-[11px] text-emerald-200/80 font-mono text-end">{watcherStatus.stepInfo}</div>
+              ) : (
+                <div
+                  style={{ width: '40%' }}
+                  className="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 animate-pulse"
+                />
               )}
             </div>
-          )}
+            {watcherStatus.stepInfo && (
+              <div className="text-[11px] text-emerald-200/80 font-mono text-end">{watcherStatus.stepInfo}</div>
+            )}
+          </div>
         </div>
       )}
 
