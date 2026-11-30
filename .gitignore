@@ -1,12 +1,8 @@
 # =====================================================================
-# TaliGent-NextGen (Open-Core Public Repository .gitignore)
+# TaliGent-NextGen (.gitignore)
 # =====================================================================
 
-# 1. Private Vault & Modular Pro Extensions (Never push to public Core)
-_local_private_vault/
-pro_extensions/
-
-# 2. Personal Runtime Configs, Sessions, API Keys & Databases
+# 1. Runtime Configs, Sessions, API Keys & Local Databases
 .env
 .env.*
 .taligent/
@@ -28,8 +24,9 @@ data/comfyui_outputs/
 data/temp/
 data/llm_trace.jsonl
 data/*.log
+data/*.db
 
-# 3. Private Voice Samples, XTTS-v2 Checkpoints & Voice Studio Runtime Data
+# 2. Voice Samples & Runtime Audio Data
 data/voices/*.wav
 data/voices/*.mp3
 data/voices/*.ogg
@@ -40,7 +37,7 @@ voice_studio/data/
 voice_studio/outputs/
 voice_studio/samples/
 
-# 4. Python Cache & Virtual Environments
+# 3. Python Cache & Virtual Environments
 __pycache__/
 *.py[cod]
 *$py.class
@@ -49,14 +46,14 @@ __pycache__/
 venv/
 env/
 
-# 5. Node, Electron & Frontend Build Artifacts
+# 4. Node, Electron & Frontend Build Artifacts
 node_modules/
 web_ui/node_modules/
 web_ui/dist/
 connectors/whatsapp/bridge/node_modules/
 package-lock.json
 
-# 6. Build, Release & Portable Runtime Bundles
+# 5. Build, Release & Portable Runtime Bundles
 build/
 dist/
 dist_release/
@@ -67,7 +64,7 @@ $extractDir/
 *.7z
 *.zip
 
-# 7. IDE, Logs & OS Metadata
+# 6. IDE, Logs & OS Metadata
 .vscode/
 .idea/
 *.log
@@ -77,12 +74,3 @@ ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
-
-Apply-Patch.bat
-
-*.code-workspace
-data/dbs/
-
-Switch-To-Pro.bat
-Switch-To-Core.bat
-data/pro_license.json
