@@ -873,6 +873,17 @@ export default function MessageFeed({
                       msgId
                     )
                   )}
+                  {msg.timestamp && (() => {
+                    const d = new Date(msg.timestamp);
+                    if (Number.isNaN(d.getTime())) return null;
+                    const pad = (n) => String(n).padStart(2, '0');
+                    const formatted = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                    return (
+                      <div dir="ltr" className={`mt-2 text-[10px] font-mono select-none ${isUser ? 'text-white/70 text-end' : 'text-slate-400/80 text-end'}`}>
+                        {formatted}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
