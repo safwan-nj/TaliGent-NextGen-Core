@@ -82,3 +82,7 @@ Apply-Patch.bat
 
 *.code-workspace
 data/dbs/
+
+Switch-To-Pro.bat
+Switch-To-Core.bat
+data/pro_license.json

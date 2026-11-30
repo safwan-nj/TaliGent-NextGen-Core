@@ -260,6 +260,41 @@ _AR_TO_EN_BRIDGE = {
     "بصري": "visual_timeline_audit visual_e2e_inspector_tool visual_diff video_timeline_sheet",
     "مقارنه": "visual_e2e_inspector_tool visual_diff frontend_responsive_and_console_qa",
     "ميزانسين": "director_blocking_and_eyeline cinematic_directing_grammar blocking",
+    "رست": "rust_systems_async cargo rustc tokio axum",
+    "راست": "rust_systems_async cargo rustc tokio axum",
+    "لارافيل": "laravel_modern_fullstack artisan eloquent php",
+    "لارافل": "laravel_modern_fullstack artisan eloquent php",
+    "بوتستراب": "bootstrap_css_modern bootstrap data-bs-theme",
+    "انيميشن": "web_animation_motion canvas_webgl_threejs_animation programmatic_animation_tool gsap framer",
+    "رسوم": "web_animation_motion canvas_webgl_threejs_animation programmatic_animation_tool svg canvas",
+    "لينوكس": "linux_os_kernel_systemd ubuntu servers system_server_diag_tool",
+    "لينكس": "linux_os_kernel_systemd ubuntu servers system_server_diag_tool",
+    "انظمه": "linux_os_kernel_systemd windows_os_internals system_server_diag_tool",
+    "سيبراني": "cybersecurity security_audit_tool devsecops_secret_scanning appsec_auth_jwt",
+    "ثغرات": "cybersecurity security_audit_tool scan_codebase owasp",
+    "اختراق": "cybersecurity security_audit_tool linux_windows_hardening",
+    "جيت": "git_advanced_workflows git_cicd_testing system_server_diag_tool git_safety_audit",
+    "مستودع": "git_advanced_workflows git_safety_audit git",
+    "فرع": "git_advanced_workflows git branch rebase",
+    "تعارض": "git_advanced_workflows git merge conflict",
+    "vitsjs": "vite_jsx vitejs_rolldown_architecture vite reactjs",
+    "vitejs": "vite_jsx vitejs_rolldown_architecture vite reactjs",
+    "جافا": "java_21_spring_boot java spring maven gradle",
+    "سبرينغ": "java_21_spring_boot java spring",
+    "تصميم": "ui_ux_design_systems modern_web_design_architecture ui_ux_design_system_tool",
+    "تجربه": "ui_ux_design_systems modern_web_design_architecture ux",
+    "تباين": "ui_ux_design_systems ui_ux_design_system_tool audit_contrast wcag",
+    "الوان": "ui_ux_design_systems ui_ux_design_system_tool generate_tokens color",
+    "بينتو": "modern_web_design_architecture ui_ux_design_system_tool bento",
+    "شروحات": "video_tutorials_and_screencasts screen_recorder_tool cinematic_director_tool tutorial_storyboard",
+    "شرح": "video_tutorials_and_screencasts screen_recorder_tool tutorial_storyboard",
+    "وثائقيات": "documentary_filmmaking_and_montage ken_burns_documentary_broll cinematic_director_tool documentary_script",
+    "كوين": "comfyui_qwen_image_editor comfyui_qwen_music_and_audio comfyui_prompt_and_workflow_architect qwen",
+    "qwen": "comfyui_qwen_image_editor comfyui_qwen_music_and_audio comfyui_prompt_and_workflow_architect",
+    "ltx": "comfyui_ltx_video_mastery comfyui_prompt_and_workflow_architect custom_comfyui_workflow",
+    "minimax": "comfyui_minimax_r2v_mastery comfyui_prompt_and_workflow_architect",
+    "الحان": "comfyui_qwen_music_and_audio comfyui_prompt_and_workflow_architect music",
+    "توزيع": "comfyui_qwen_music_and_audio sfx_audio_mixing music",
 }
 
 
@@ -306,6 +341,8 @@ _COMFY_MEDIA_DOMAINS = frozenset({
     "comfyui", "custom_comfyui_workflow", "comfyui_server_lifecycle",
     "comfyui_long_video_pipeline", "comfyui_image_vs_video_separation",
     "comfyui_adaptive_architecture", "comfyui_create_skill_loop",
+    "comfyui_ltx_video_mastery", "comfyui_minimax_r2v_mastery",
+    "comfyui_qwen_image_editor", "comfyui_qwen_music_and_audio",
     "video_production", "image_generation", "character_design",
     "storyboard", "world_building", "series_writing",
     "cinematography_prompting", "lip_sync", "arabic_tts_dubbing",
@@ -316,11 +353,12 @@ _COMFY_MEDIA_DOMAINS = frozenset({
 _COMFY_MEDIA_TOOLS = frozenset({
     "comfyui_studio_run", "prepare_comfyui_workflow", "comfyui",
     "comfyui_server_control", "tts_studio_tool", "inspect_image",
-    "whatsapp_notify",
+    "whatsapp_notify", "comfyui_prompt_and_workflow_architect",
 })
 
 _COMFY_MEDIA_SKILLS = frozenset({
     "comfyui_studio_run", "prepare_comfyui_workflow", "tts_studio_tool",
+    "comfyui_prompt_and_workflow_architect",
 })
 
 
@@ -338,22 +376,29 @@ def classify_goal_domain(goal: str, has_locked_comfy_wf: bool = False) -> str:
     )
     comfy_cues = (
         "comfyui", "comfyui_studio_run", "prepare_comfyui_workflow", "minimax", "ltx", "wan2",
+        "qwen image", "qwen_image", "qwen edit", "qwen music", "ace-step", "mmaudio",
         "flux", "lora", "checkpoint", "sdxl", "character_sheet", "expression_sheet",
         "location_sheet", "i2v", "t2v", "i2i", "t2i", "وورك فلو", "الورك فلو", "كومفي",
         "كاراكتر شيت", "تعابير الوجه", "حول صورة", "حوّل صورة", "بيكسار", "كرتوني",
-        "تحريك صورة", "ميني ماكس", "ال تي اكس",
+        "تحريك صورة", "ميني ماكس", "ال تي اكس", "كوين",
     )
     if not any(nk in g_low for nk in comfy_neg_cues) and any(k in g_low for k in comfy_cues):
         return "comfy_media"
 
     coding_cues = (
         "node", "npm", "node:http", "html", "css", "javascript", "typescript", "react",
-        "vite", "next", "playwright", "python", "fastapi", "flask", "django", "php",
+        "vite", "vitejs", "vitsjs", "next", "nextjs", "jsx", "tailwind", "bootstrap",
+        "playwright", "python", "fastapi", "flask", "django", "php", "laravel", "artisan",
+        "composer", "rust", "cargo", "rustc", "c++", "cpp", "cmake", "java", "spring",
+        "maven", "gradle", "kotlin", "ktor", "ui/ux", "design system", "bento",
+        "git", "linux", "ubuntu", "systemd", "sysctl", "cybersecurity", "owasp",
+        "gsap", "framer-motion", "three.js", "threejs",
         "docker", "nginx", "sql", "sqlite", "postgres", "web app", "local web app",
         "frontend", "backend", "server.js", "package.json", "mock-apis", "e2e", "endpoint",
         "شغل المشروع", "تشغيل المشروع", "معاينة المشروع", "واجهة المشروع", "تطبيق ويب",
         "مشروع برمجي", "خادم", "واجهة", "برمجة", "كود", "سكربت", "موقع ويب",
-        "بناء تطبيق", "بناء مشروع", "ما قمت ببنائه",
+        "بناء تطبيق", "بناء مشروع", "ما قمت ببنائه", "لارافيل", "بوتستراب", "رست",
+        "لينوكس", "لينكس", "سيبراني", "جيت", "جافا", "كوتلن", "تصميم واجهات",
     )
     if any(k in g_low for k in coding_cues):
         return "coding_app"

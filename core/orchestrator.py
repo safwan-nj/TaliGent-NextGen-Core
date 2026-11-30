@@ -316,11 +316,14 @@ class TaskOrchestrator:
             worker_tools = self._tools_for(domain, "worker", f"{plan_state.get('objective', '')} {task.get('title', '')}")
 
             stage_prompt = self._build_worker_prompt(ws_root, plan_state, task, pos_idx, total_tasks, user_note=user_note)
+            _cfg_steps = int(getattr(capabilities, "max_steps", 0) or 0)
+            worker_max_steps = max(5, min(60, _cfg_steps)) if _cfg_steps > 0 else 28
+            retry_max_steps = max(5, min(60, _cfg_steps)) if _cfg_steps > 0 else 20
             res = await self._new_loop().run(
                 system_prompt=sys_prompt,
                 user_prompt=stage_prompt,
                 tools_schema=worker_tools,
-                max_steps=28,
+                max_steps=worker_max_steps,
                 attached_image=img_pending,
                 stop_on_create_plan=False,
                 vision_provider=self.vision,
@@ -347,7 +350,7 @@ class TaskOrchestrator:
                     system_prompt=sys_prompt,
                     user_prompt=retry_prompt,
                     tools_schema=worker_tools,
-                    max_steps=20,
+                    max_steps=retry_max_steps,
                     stop_on_create_plan=False,
                     vision_provider=self.vision,
                     lang=stage_lang,
@@ -520,11 +523,13 @@ class TaskOrchestrator:
             ctx_parts.append(ws_snap)
         ctx_parts.append(f"User Request:\n{clean_goal}")
 
+        _direct_cfg_steps = int(getattr(capabilities, "max_steps", 0) or 0)
+        direct_max_steps = max(5, min(60, _direct_cfg_steps)) if _direct_cfg_steps > 0 else 20
         direct_res = await self._new_loop().run(
             system_prompt=sys_prompt,
             user_prompt="\n\n".join(ctx_parts),
             tools_schema=direct_tools,
-            max_steps=20,
+            max_steps=direct_max_steps,
             attached_image=attached_image,
             stop_on_create_plan=False,
             vision_provider=self.vision,

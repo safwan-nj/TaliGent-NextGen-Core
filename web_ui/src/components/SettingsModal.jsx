@@ -147,6 +147,7 @@ export default function SettingsModal({
     modelName: '',
     autoCompaction: true,
     compactionThreshold: 75,
+    maxSteps: 20,
     yoloMode: false,
     autoApproveFileEdit: false,
     manualConfirmSensitive: true,
@@ -207,6 +208,7 @@ export default function SettingsModal({
         modelName: profile.modelName || parsed.modelName || '',
         autoCompaction: parsed.autoCompaction ?? settings?.autoCompaction ?? true,
         compactionThreshold: parsed.compactionThreshold ?? settings?.compactionThreshold ?? 75,
+        maxSteps: parsed.maxSteps ?? settings?.maxSteps ?? 20,
         yoloMode: parsed.yoloMode ?? settings?.yoloMode ?? false,
         autoApproveFileEdit: parsed.autoApproveFileEdit ?? settings?.autoApproveFileEdit ?? false,
         manualConfirmSensitive: parsed.manualConfirmSensitive ?? settings?.manualConfirmSensitive ?? true,
@@ -841,6 +843,23 @@ export default function SettingsModal({
                   />
                 </div>
               )}
+
+              <div className="mt-4 pt-3 border-t border-slate-800">
+                <SolidDropdown
+                  label={t('maxAllowedSteps') || 'الحد الأقصى للخطوات المسموحة (Max Steps)'}
+                  value={Number(formData.maxSteps || 20)}
+                  options={[
+                    { value: 8, label: '8' },
+                    { value: 12, label: '12' },
+                    { value: 15, label: '15' },
+                    { value: 20, label: '20 (Default)' },
+                    { value: 28, label: '28' },
+                    { value: 40, label: '40' },
+                    { value: 60, label: '60' },
+                  ]}
+                  onChange={(val) => handleChange('maxSteps', Number(val))}
+                />
+              </div>
             </div>
           </section>
 

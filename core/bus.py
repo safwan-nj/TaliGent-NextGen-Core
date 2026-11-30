@@ -99,10 +99,14 @@ class BusManager:
                     image_data = data.get("image")
                     session_id = data.get("session_id")
                     ui_lang = data.get("language")
+                    req_max_steps = data.get("max_steps")
                     try:
                         from core.capabilities import capabilities as _caps
                         if ui_lang:
                             setattr(_caps, "ui_language", str(ui_lang).strip().lower()[:2])
+                        if req_max_steps is not None:
+                            ms_val = max(5, min(60, int(req_max_steps)))
+                            setattr(_caps, "max_steps", ms_val)
                     except Exception:
                         pass
                     if self.goal_handler:
@@ -585,6 +589,7 @@ class BusManager:
                 elif msg_type == "get_pro_status":
                     from core.features import feature_manager
                     from core.brain_db import brain_db
+                    feature_manager.reload()
                     payload = {
                         "type": "pro_status",
                         **feature_manager.get_public_status(),

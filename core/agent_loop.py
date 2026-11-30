@@ -569,7 +569,7 @@ class AgentLoop:
 
             steer_msg = self._pop_steering()
             if steer_msg:
-                messages.append({"role": "user", "content": f"[URGENT USER STEERING]: {steer_msg}"})
+                messages.append({"role": "user", "content": f"[URGENT USER OVERRIDE — HIGHEST PRIORITY]: The user just interrupted you with a direct order:\n\"{steer_msg}\"\nSTOP whatever previous subtask/plan you were stuck on, do NOT waste time on extra calculations or old steps, and IMMEDIATELY execute the user's exact instruction above in your very next tool call."})
 
             self.prune_messages(messages, self._context_window())
             await self._broadcast_raw({"type": "thought_reset"})
@@ -583,7 +583,7 @@ class AgentLoop:
                     raise
                 steer_now = self._pop_steering()
                 if steer_now:
-                    messages.append({"role": "user", "content": f"[URGENT USER STEERING]: {steer_now}"})
+                    messages.append({"role": "user", "content": f"[URGENT USER OVERRIDE — HIGHEST PRIORITY]: The user just interrupted you with a direct order:\n\"{steer_now}\"\nSTOP whatever previous subtask/plan you were stuck on, do NOT waste time on extra calculations or old steps, and IMMEDIATELY execute the user's exact instruction above in your very next tool call."})
                     continue
                 raise
             await self._broadcast_raw({"type": "context_stats", **self._emit_context_stats(messages, steps_taken)})
@@ -766,7 +766,7 @@ class AgentLoop:
                     if extra_steer:
                         for rem in tcalls[idx + 1:]:
                             messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(preempted by user steering)"})
-                        messages.append({"role": "user", "content": f"[URGENT USER STEERING]: {extra_steer}"})
+                        messages.append({"role": "user", "content": f"[URGENT USER OVERRIDE — HIGHEST PRIORITY]: The user just interrupted you with a direct order:\n\"{extra_steer}\"\nSTOP whatever previous subtask/plan you were stuck on, do NOT waste time on extra calculations or old steps, and IMMEDIATELY execute the user's exact instruction above in your very next tool call."})
                         break
 
                 if halt_error:

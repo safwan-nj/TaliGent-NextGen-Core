@@ -259,7 +259,7 @@ export default function SpotlightChatWindow({
       <div className="flex-1 p-3 overflow-hidden flex flex-col min-h-0">
         <div 
           style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.45)' }}
-          className="flex-1 w-full rounded-3xl bg-black/40 border border-white/10 backdrop-blur-2xl overflow-y-auto custom-scrollbar relative flex flex-col transition-all duration-200"
+          className="flex-1 w-full rounded-3xl bg-[#090d16]/90 border border-white/10 overflow-y-auto custom-scrollbar relative flex flex-col"
         >
           {messages.length === 0 ? (
             <WelcomeState key="welcome-state" onSelectSuggestion={(text) => onSendMessage && onSendMessage(text)} />

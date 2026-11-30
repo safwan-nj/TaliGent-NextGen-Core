@@ -1175,12 +1175,22 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
       .map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content.trim() }));
 
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+      let configuredMaxSteps = 20;
+      try {
+        const savedSys = JSON.parse(localStorage.getItem('taligent_system_settings') || '{}');
+        if (savedSys && Number(savedSys.maxSteps) >= 5) {
+          configuredMaxSteps = Number(savedSys.maxSteps);
+        }
+      } catch {
+        // fallback default
+      }
       socketRef.current.send(JSON.stringify({
         type: 'goal',
         content: cleanText,
         context: recentContext,
         session_id: sessionId,
-        image: imagePayload || null
+        image: imagePayload || null,
+        max_steps: configuredMaxSteps
       }));
     }
 

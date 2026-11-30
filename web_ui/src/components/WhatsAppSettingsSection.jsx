@@ -766,13 +766,38 @@ export default function WhatsAppSettingsSection({ isOpen, isRtl, status, proStat
               const hasVoices = currentElevenVoices.length > 0;
               const isKeySaved = Boolean(status?.config?.eleven_api_key || elevenApiKey);
 
-              const filteredElevenVoices = currentElevenVoices.filter(ev => {
-                if (elevenFilterLang === 'ar') {
-                  const acc = (ev.accent || '').toLowerCase();
-                  return acc !== 'english' && acc !== 'standard';
+              const matchesLang = (ev, langCode) => {
+                const cat = String(ev.category || '').toLowerCase();
+                if (langCode === 'mine') {
+                  return Boolean(ev.is_mine) || ['cloned', 'generated', 'professional'].includes(cat);
+                }
+                const langs = Array.isArray(ev.languages) ? ev.languages.map(l => String(l).toLowerCase()) : [];
+                const primaryLang = String(ev.language || '').toLowerCase();
+                const blob = `${ev.name || ''} ${ev.full_name || ''} ${ev.accent || ''} ${ev.description || ''} ${primaryLang}`.toLowerCase();
+                if (langCode === 'ar') {
+                  return primaryLang === 'ar' || langs.includes('ar') ||
+                    /\b(ar|arabic|egyptian|levantine|gulf|saudi|syrian|jordanian|lebanese|moroccan|iraqi|khaleeji|middle eastern)\b/.test(blob) ||
+                    /[\u0600-\u06FF]/.test(blob);
+                }
+                if (langCode === 'de') {
+                  return primaryLang === 'de' || langs.includes('de') ||
+                    /\b(de|german|deutsch|austrian|swiss|bavarian)\b/.test(blob);
+                }
+                if (langCode === 'en') {
+                  return primaryLang === 'en' || langs.includes('en') ||
+                    /\b(en|english|american|british|australian|irish|scottish|canadian|us|uk)\b/.test(blob);
                 }
                 return true;
-              });
+              };
+
+              const mineCount = currentElevenVoices.filter(ev => matchesLang(ev, 'mine')).length;
+              const arCount = currentElevenVoices.filter(ev => matchesLang(ev, 'ar')).length;
+              const deCount = currentElevenVoices.filter(ev => matchesLang(ev, 'de')).length;
+              const enCount = currentElevenVoices.filter(ev => matchesLang(ev, 'en')).length;
+
+              const filteredElevenVoices = elevenFilterLang === 'all'
+                ? currentElevenVoices
+                : currentElevenVoices.filter(ev => matchesLang(ev, elevenFilterLang));
 
               return (
                 <div className="space-y-3 p-3 rounded-xl bg-black/20 border border-purple-500/25">
@@ -846,9 +871,12 @@ export default function WhatsAppSettingsSection({ isOpen, isRtl, status, proStat
                           {t('waElevenLibraryLabel')}
                         </span>
                         <div className="flex items-center gap-2">
-                          <div className="flex gap-1">
+                          <div className="flex flex-wrap gap-1">
                             {[
-                              { id: 'ar', label: t('waElevenArabicFilter') },
+                              { id: 'mine', label: `★ ${t('waElevenMineFilter') || 'أصواتي'} (${mineCount})` },
+                              { id: 'ar', label: `${t('waElevenArabicFilter') || 'العربية'} (${arCount})` },
+                              { id: 'de', label: `Deutsch (${deCount})` },
+                              { id: 'en', label: `English (${enCount})` },
                               { id: 'all', label: `${t('waAllLabel')} (${currentElevenVoices.length})` },
                             ].map(tab => (
                               <button
@@ -870,9 +898,14 @@ export default function WhatsAppSettingsSection({ isOpen, isRtl, status, proStat
                           onChange={(e) => { setElevenVoiceId(e.target.value); setDirty(true); }}
                           className={`${field} py-1.5 text-xs font-mono flex-1`}
                         >
-                          {filteredElevenVoices.map(ev => (
+                          {filteredElevenVoices.length === 0 ? (
+                            <option value="" disabled className="bg-slate-900 text-slate-400">
+                              — لا توجد أصوات مطابقة لهذا الفلتر (اضغط التحقق وجلب الأصوات) —
+                            </option>
+                          ) : filteredElevenVoices.map(ev => (
                             <option key={ev.id} value={ev.id} className="bg-slate-900 text-slate-200">
-                              {ev.name} ({ev.gender}) - {ev.accent ? `[${ev.accent}] ` : ''}{ev.full_name}
+                              {(ev.is_mine || ['cloned', 'generated', 'professional'].includes(String(ev.category || '').toLowerCase())) ? '★ ' : ''}
+                              {ev.name} ({ev.gender}){ev.accent ? ` [${ev.accent}]` : ''}{ev.category && ev.category !== 'premade' ? ` (${ev.category})` : ''}
                             </option>
                           ))}
                         </select>
