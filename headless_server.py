@@ -182,8 +182,15 @@ async def main():
             full_yolo=scopes.get("full_yolo", _caps.full_yolo),
         )
         engine.yolo_mode = "full" if _caps.full_yolo else "safe"
+        if "auto_compact_context" in scopes:
+            engine.auto_compact_context = bool(scopes.get("auto_compact_context"))
         logger.info(f"Engine security & yolo_mode synced -> yolo_mode={engine.yolo_mode}")
     bus_manager.security_handler = on_security_update
+
+    def on_context_settings_update(auto_compact: bool, threshold: int):
+        engine.auto_compact_context = bool(auto_compact)
+        logger.info(f"Engine auto_compact_context synced -> enabled={engine.auto_compact_context}, threshold={threshold}%")
+    bus_manager.context_settings_handler = on_context_settings_update
 
     def on_reasoning_update(enabled, effort):
         llm_client.reasoning_enabled = None if enabled is None else bool(enabled)

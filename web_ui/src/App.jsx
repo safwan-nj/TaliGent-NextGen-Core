@@ -32,6 +32,7 @@ function SpotlightApp() {
     modelEfforts,
     setModelEffort,
     setExtraRoots,
+    updateContextSettings,
     autoReviewerEnabled,
     toggleAutoReviewer,
     activeWorkspace,
@@ -266,6 +267,16 @@ function SpotlightApp() {
   useEffect(() => {
     if (typeof setExtraRoots === 'function') setExtraRoots(subfolders || []);
   }, [subfolders, setExtraRoots]);
+
+  // Keep backend auto-compaction & threshold strictly in sync with Settings UI toggle
+  useEffect(() => {
+    if (typeof updateContextSettings === 'function') {
+      updateContextSettings({
+        autoCompaction: systemSettings?.autoCompaction !== false,
+        compactionThreshold: Number(systemSettings?.compactionThreshold || 75),
+      });
+    }
+  }, [systemSettings?.autoCompaction, systemSettings?.compactionThreshold, updateContextSettings]);
 
   const handleNewSessionRef = useRef(null);
   useEffect(() => {

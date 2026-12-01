@@ -197,7 +197,7 @@ class CoreEngine:
         if conversation_context is not None:
             if self._compacted_summary:
                 non_sys = [m for m in conversation_context if m.get("role") != "system"]
-                self.conversation_history = [{"role": "system", "content": self._compacted_summary}] + non_sys[-4:]
+                self.conversation_history = [{"role": "system", "content": self._compacted_summary}] + non_sys[-6:]
             else:
                 self.conversation_history = list(conversation_context)
 
@@ -420,31 +420,55 @@ class CoreEngine:
             before_tokens = int(stats_before.get("current_tokens", 0) or 0)
             if len(self.conversation_history) > 2 or self.history:
                 await self._broadcast_raw({"type": "compact_status", "active": True, "message": t_msg("compact_running", lang)})
+                keep_tail = max(2, min(6, int(preserve_last_steps) + 1))
                 conv_tail = [
-                    {"role": m.get("role", "user"), "content": str(m.get("content") or m.get("text") or "")[:1200]}
-                    for m in self.conversation_history[-2:]
+                    {"role": m.get("role", "user"), "content": str(m.get("content") or m.get("text") or "")[:3000]}
+                    for m in self.conversation_history[-keep_tail:]
                 ]
+                older_msgs = self.conversation_history[:-keep_tail] if len(self.conversation_history) > keep_tail else []
                 raw_lines = [
-                    f"[{m.get('role', 'user')}]: {str(m.get('content') or m.get('text') or '')[:800]}"
-                    for m in self.conversation_history[:-2]
-                ] + list(self.history)
+                    f"[{m.get('role', 'user')}]: {str(m.get('content') or m.get('text') or '')[:1800]}"
+                    for m in older_msgs
+                ] + [str(h) for h in self.history[-20:]]
+
+                # Include active TaskStore objective & stages so compaction NEVER causes task amnesia
+                ws_root = capabilities.workspace_root
+                try:
+                    from core.task_store import TaskStore
+                    plan_snapshot = TaskStore.load(ws_root, fallback_state=self._session_mission)
+                    if plan_snapshot and plan_snapshot.get("tasks"):
+                        raw_lines.append("[ACTIVE TASK PLAN]:\n" + TaskStore.render_summary(plan_snapshot))
+                except Exception:
+                    pass
+
                 summary_text = ""
                 if raw_lines:
+                    compaction_prompt = (
+                        "Produce a high-fidelity technical state handoff summary of this conversation so the assistant can continue seamlessly WITHOUT repeating completed steps or losing constraints.\n"
+                        "Preserve exact file paths, URLs, ports, tool names, user preferences, and decisions.\n"
+                        "Structure strictly into these 5 concise sections (match the user's conversation language):\n"
+                        "1. Core Objective & Fixed User Constraints\n"
+                        "2. Completed Work & Exact File Paths Modified/Created\n"
+                        "3. Approved Technical Decisions, Ports, Tools & Settings\n"
+                        "4. Remaining Tasks & Exact Next Step\n"
+                        "5. Errors Already Solved (Do Not Repeat)"
+                    )
                     try:
                         summary = await self.llm.chat_completion(
                             [
-                                {"role": "system", "content": "Summarize key decisions, edited files, ports, and remaining tasks concisely in bullet points."},
-                                {"role": "user", "content": "\n".join(raw_lines)[-6000:]},
+                                {"role": "system", "content": compaction_prompt},
+                                {"role": "user", "content": "\n".join(raw_lines)[-24000:]},
                             ],
-                            temperature=0.2,
+                            temperature=0.15,
                         )
-                        summary_text = (summary or "").strip()[:3000]
+                        summary_text = (summary or "").strip()[:5000]
                     except Exception:
-                        summary_text = "\n".join(raw_lines[-8:])[:2000]
+                        summary_text = "\n".join(raw_lines[-10:])[:3000]
                 if summary_text:
-                    self._compacted_summary = summary_text
-                    self.conversation_history = [{"role": "system", "content": summary_text}] + conv_tail
-                    self.history = [summary_text]
+                    tagged_summary = f"[COMPACTED CONVERSATION MEMORY]\n{summary_text}"
+                    self._compacted_summary = tagged_summary
+                    self.conversation_history = [{"role": "system", "content": tagged_summary}] + conv_tail
+                    self.history = [tagged_summary]
                     if getattr(self.llm, "last_usage", None) is not None:
                         self.llm.last_usage = {}
                     after_tokens = int(self.get_context_stats().get("current_tokens", 0) or 0)

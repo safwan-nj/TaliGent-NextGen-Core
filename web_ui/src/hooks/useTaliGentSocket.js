@@ -114,6 +114,17 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
     } catch { return {}; }
   });
   const extraRootsRef = useRef([]);
+  const contextSettingsRef = useRef((() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('taligent_system_settings') || '{}');
+      return {
+        autoCompaction: saved.autoCompaction !== false,
+        compactionThreshold: Number(saved.compactionThreshold || 75),
+      };
+    } catch {
+      return { autoCompaction: true, compactionThreshold: 75 };
+    }
+  })());
   const [activeWorkspace, setActiveWorkspace] = useState(null);
   const activeWorkspaceRef = useRef(null);
 
@@ -536,7 +547,17 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
         }));
         socketRef.current.send(JSON.stringify({
           type: 'security_scope',
-          scopes: { ...securityScopesRef.current, extra_roots: extraRootsRef.current }
+          scopes: {
+            ...securityScopesRef.current,
+            extra_roots: extraRootsRef.current,
+            auto_compact_context: Boolean(contextSettingsRef.current.autoCompaction),
+            compaction_threshold: Number(contextSettingsRef.current.compactionThreshold || 75),
+          }
+        }));
+        socketRef.current.send(JSON.stringify({
+          type: 'set_context_settings',
+          auto_compact_context: Boolean(contextSettingsRef.current.autoCompaction),
+          compaction_threshold: Number(contextSettingsRef.current.compactionThreshold || 75),
         }));
         socketRef.current.send(JSON.stringify({ type: 'auto_reviewer', enabled: autoReviewerRef.current }));
         try {
@@ -1190,7 +1211,10 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
         context: recentContext,
         session_id: sessionId,
         image: imagePayload || null,
-        max_steps: configuredMaxSteps
+        max_steps: configuredMaxSteps,
+        extra_roots: extraRootsRef.current,
+        auto_compact_context: Boolean(contextSettingsRef.current.autoCompaction),
+        compaction_threshold: Number(contextSettingsRef.current.compactionThreshold || 75)
       }));
     }
 
@@ -1479,7 +1503,27 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({
         type: 'security_scope',
-        scopes: { ...securityScopesRef.current, extra_roots: extraRootsRef.current }
+        scopes: {
+          ...securityScopesRef.current,
+          extra_roots: extraRootsRef.current,
+          auto_compact_context: Boolean(contextSettingsRef.current.autoCompaction),
+          compaction_threshold: Number(contextSettingsRef.current.compactionThreshold || 75),
+        }
+      }));
+    }
+  }, []);
+
+  const updateContextSettings = useCallback((cfg = {}) => {
+    const next = {
+      autoCompaction: cfg.autoCompaction !== undefined ? Boolean(cfg.autoCompaction) : Boolean(contextSettingsRef.current.autoCompaction),
+      compactionThreshold: Number(cfg.compactionThreshold || contextSettingsRef.current.compactionThreshold || 75),
+    };
+    contextSettingsRef.current = next;
+    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify({
+        type: 'set_context_settings',
+        auto_compact_context: next.autoCompaction,
+        compaction_threshold: next.compactionThreshold,
       }));
     }
   }, []);
@@ -1499,7 +1543,12 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
       if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
         socketRef.current.send(JSON.stringify({
           type: 'security_scope',
-          scopes: merged
+          scopes: {
+            ...merged,
+            extra_roots: extraRootsRef.current,
+            auto_compact_context: Boolean(contextSettingsRef.current.autoCompaction),
+            compaction_threshold: Number(contextSettingsRef.current.compactionThreshold || 75),
+          }
         }));
       }
       return merged;
@@ -1794,6 +1843,7 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
     modelEfforts,
     setModelEffort,
     setExtraRoots,
+    updateContextSettings,
     autoReviewerEnabled,
     toggleAutoReviewer,
     activeWorkspace,

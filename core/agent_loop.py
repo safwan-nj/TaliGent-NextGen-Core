@@ -157,13 +157,22 @@ class AgentLoop:
         return name, args
 
     @classmethod
-    def prune_messages(cls, messages: List[Dict[str, Any]], context_window: int = 30976) -> None:
-        """Keep system prompt, initial task brief, and recent atomic turns intact without artificial amnesia."""
+    def prune_messages(
+        cls,
+        messages: List[Dict[str, Any]],
+        context_window: int = 30976,
+        auto_compact: Optional[bool] = None,
+        threshold_pct: int = 75,
+    ) -> None:
+        """Keep system prompt, initial task brief, and recent turns intact; respect auto_compact toggle strictly."""
         if len(messages) <= 4:
             return
+        if auto_compact is None:
+            auto_compact = bool(getattr(capabilities, "auto_compact_context", True))
         cw = context_window if (context_window and context_window >= 1000) else 30976
-        hard_budget = max(22000, int(cw * 2.6))
-        soft_budget = int(hard_budget * 0.65)
+        pct_ratio = max(0.40, min(0.95, float(threshold_pct or 75) / 100.0))
+        hard_budget = max(22000, int(cw * 3.2))
+        soft_budget = int(hard_budget * pct_ratio)
         keep_recent_groups = 4
 
         def _msg_chars(m: Dict[str, Any]) -> int:
@@ -205,7 +214,20 @@ class AgentLoop:
         if not groups:
             return
 
-        # Phase A: Lossless compaction of old mutating-tool payloads and old multimodal images
+        # Always strip processed base64 images older than 3 recent groups so multimodal memory stays clean
+        if len(groups) > 3:
+            for s, e in groups[:-3]:
+                for idx in range(s, e):
+                    m = messages[idx]
+                    if m.get("role") == "user" and isinstance(m.get("content"), list):
+                        texts = [p.get("text", "") for p in m["content"] if isinstance(p, dict) and p.get("type") == "text"]
+                        m["content"] = "\n".join(t for t in texts if t) or "[earlier image omitted]"
+
+        # When auto-compaction is DISABLED by the user, NEVER truncate or drop conversation turns!
+        if not auto_compact:
+            return
+
+        # Phase A: Lossless compaction of old mutating-tool payloads beyond keep_recent_groups
         if len(groups) > 2:
             for s, e in groups[:-2]:
                 for idx in range(s, e):
@@ -229,11 +251,8 @@ class AgentLoop:
                                         fn["arguments"] = json.dumps({"_compacted": f"<{len(raw_arg)} chars>"})
                                 except Exception:
                                     fn["arguments"] = json.dumps({"_compacted": f"<{len(raw_arg)} chars>"})
-                    elif role == "user" and isinstance(m.get("content"), list):
-                        texts = [p.get("text", "") for p in m["content"] if isinstance(p, dict) and p.get("type") == "text"]
-                        m["content"] = "\n".join(t for t in texts if t) or "[earlier image omitted]"
 
-        # Phase B: Budget-triggered compaction of older tool outputs ONLY beyond soft_budget
+        # Phase B: Budget-triggered compaction of older tool outputs beyond soft_budget
         total_chars = sum(_msg_chars(m) for m in messages)
         if total_chars > soft_budget and len(groups) > keep_recent_groups:
             for s, e in groups[:-keep_recent_groups]:
@@ -245,16 +264,9 @@ class AgentLoop:
                 if total_chars <= soft_budget:
                     break
 
-        # Phase C: Hard-budget atomic group dropping (never split assistant tool_calls from paired tool messages)
+        # Fallback if a single huge non-final group still pushes total_chars over hard_budget
         groups = _build_groups()
         total_chars = sum(_msg_chars(m) for m in messages)
-        while total_chars > hard_budget and len(groups) > 2:
-            s, e = groups[0]
-            del messages[s:e]
-            groups = _build_groups()
-            total_chars = sum(_msg_chars(m) for m in messages)
-
-        # Fallback if a single huge non-final group pushes total_chars over hard_budget
         if total_chars > hard_budget and len(groups) > 1:
             for s, e in groups[:-1]:
                 for idx in range(s, e):
@@ -264,6 +276,92 @@ class AgentLoop:
                             break
                 if total_chars <= hard_budget:
                     break
+
+    async def _summarize_and_compact_messages(
+        self,
+        messages: List[Dict[str, Any]],
+        context_window: int,
+        threshold_pct: int,
+    ) -> None:
+        """Intelligently summarize older atomic turn groups instead of blindly dropping context."""
+        if len(messages) <= 6:
+            return
+        cw = context_window if (context_window and context_window >= 1000) else 30976
+        pct_ratio = max(0.40, min(0.95, float(threshold_pct or 75) / 100.0))
+        trigger_chars = max(18000, int(cw * 3.0 * pct_ratio))
+
+        def _msg_chars(m: Dict[str, Any]) -> int:
+            c = m.get("content")
+            c_len = len(json.dumps(c, ensure_ascii=False)) if isinstance(c, list) else len(str(c or ""))
+            t_len = len(json.dumps(m.get("tool_calls") or [], ensure_ascii=False)) if m.get("tool_calls") else 0
+            return c_len + t_len
+
+        if sum(_msg_chars(m) for m in messages) <= trigger_chars:
+            return
+
+        # Build atomic turn groups starting after system prompt (0) and initial user brief (1)
+        groups: List[Tuple[int, int]] = []
+        idx = 2
+        n = len(messages)
+        while idx < n:
+            m = messages[idx]
+            if m.get("role") == "assistant" and isinstance(m.get("tool_calls"), list) and m.get("tool_calls"):
+                end = idx + 1
+                while end < n and messages[end].get("role") == "tool":
+                    end += 1
+                groups.append((idx, end))
+                idx = end
+            else:
+                groups.append((idx, idx + 1))
+                idx += 1
+
+        if len(groups) <= 4:
+            return
+
+        summarize_end = groups[-4][0]
+        old_slice = messages[2:summarize_end]
+        if not old_slice:
+            return
+
+        transcript: List[str] = []
+        for m in old_slice:
+            role = m.get("role", "user")
+            content = m.get("content")
+            if isinstance(content, list):
+                content = "\n".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+            if role == "assistant" and m.get("tool_calls"):
+                calls = ", ".join(tc.get("function", {}).get("name", "tool") for tc in m["tool_calls"] if isinstance(tc, dict))
+                transcript.append(f"[ASSISTANT CALLED]: {calls} | {(str(content or ''))[:400]}")
+            elif role == "tool":
+                transcript.append(f"[TOOL {m.get('name', 'tool')}]: {str(content or '')[:700]}")
+            elif content:
+                transcript.append(f"[{role.upper()}]: {str(content)[:1000]}")
+
+        if not transcript or not hasattr(self.llm, "chat_completion"):
+            return
+
+        try:
+            summary = await self.llm.chat_completion(
+                [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Summarize these earlier agent steps cleanly so execution continues WITHOUT repeating finished work or losing constraints.\n"
+                            "Include: (1) completed actions & exact file paths/commands, (2) verified findings/errors solved, (3) remaining work."
+                        ),
+                    },
+                    {"role": "user", "content": "\n".join(transcript)[-16000:]},
+                ],
+                temperature=0.15,
+            )
+            summary_txt = (summary or "").strip()
+            if summary_txt:
+                tail_msgs = messages[summarize_end:]
+                # Keep system prompt (0), initial task brief (1), rolling summary, and recent 4 atomic groups
+                rolling_msg = {"role": "user", "content": f"[AUTO-COMPACTED PROGRESS SUMMARY OF EARLIER STEPS]:\n{summary_txt[:3500]}"}
+                messages[:] = [messages[0], messages[1], rolling_msg] + tail_msgs
+        except Exception as exc:
+            logger.debug(f"Auto-compact LLM summarization skipped cleanly: {exc}")
 
     async def _broadcast_raw(self, payload: Dict[str, Any]) -> None:
         if hasattr(self.bus, "broadcast_raw"):
@@ -523,13 +621,17 @@ class AgentLoop:
         for h_idx, h_msg in enumerate(raw_hist):
             if not isinstance(h_msg, dict):
                 continue
-            role = "user" if str(h_msg.get("role") or "").lower() == "user" else "assistant"
+            raw_role = str(h_msg.get("role") or "").lower()
             txt = str(h_msg.get("content") or h_msg.get("text") or "").strip()
             if not txt:
                 continue
+            if raw_role == "system":
+                messages[0]["content"] = f"{messages[0]['content']}\n\n[PRIOR CONVERSATION SUMMARY]:\n{txt[:5000]}"
+                continue
+            role = "user" if raw_role == "user" else "assistant"
             if h_idx == len(raw_hist) - 1 and role == "user" and txt == user_req_tail:
                 continue
-            messages.append({"role": role, "content": txt[:2000]})
+            messages.append({"role": role, "content": txt[:3500]})
         messages.append({"role": "user", "content": initial_content})
 
         steps_taken = 0
@@ -571,7 +673,11 @@ class AgentLoop:
             if steer_msg:
                 messages.append({"role": "user", "content": f"[URGENT USER OVERRIDE — HIGHEST PRIORITY]: The user just interrupted you with a direct order:\n\"{steer_msg}\"\nSTOP whatever previous subtask/plan you were stuck on, do NOT waste time on extra calculations or old steps, and IMMEDIATELY execute the user's exact instruction above in your very next tool call."})
 
-            self.prune_messages(messages, self._context_window())
+            auto_compact_on = bool(getattr(capabilities, "auto_compact_context", True))
+            thresh_pct = int(getattr(capabilities, "compaction_threshold", 75) or 75)
+            if auto_compact_on:
+                await self._summarize_and_compact_messages(messages, self._context_window(), thresh_pct)
+            self.prune_messages(messages, self._context_window(), auto_compact=auto_compact_on, threshold_pct=thresh_pct)
             await self._broadcast_raw({"type": "thought_reset"})
             await self._set_state(EngineState.THINKING)
 
@@ -825,12 +931,15 @@ class AgentLoop:
                 empty_nudged_once = True
                 messages.append({"role": "user", "content": "Execute the required tool call or provide your final answer."})
                 continue
+            last_tool_info = f" ({tool_history[-1].get('summary', '')})" if tool_history else ""
+            honest_err = f"{t_msg('empty_model_response', lang)}{last_tool_info}"
             return AgentRunResult(
-                ok=bool(tool_history and tool_history[-1]["ok"]),
-                final_text=t_msg("steps_completed_default", lang) if tool_history else t_msg("empty_model_response", lang),
+                ok=False,
+                final_text=honest_err,
                 steps_taken=steps_taken,
                 files_modified=files_modified,
                 tool_history=tool_history,
+                error="empty_model_response_after_steps" if tool_history else "empty_model_response",
                 comfy_media=comfy_media,
             )
 

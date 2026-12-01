@@ -39,6 +39,7 @@ class CapabilityManager:
         self.allow_system_read: bool = True       # قراءة على مستوى كامل النظام
         self.full_yolo: bool = False              # موافقة كاملة دون طلب إذن
         self.auto_compact_context: bool = True    # ضغط السياق تلقائياً
+        self.compaction_threshold: int = 75       # نسبة تفعيل الضغط التلقائي (%)
         self.approved_paths: Set[str] = set()     # المسارات التي وافق عليها المستخدم صراحةً
         self.extra_roots: List[str] = []          # مجلدات إضافية مرفقة كجزء من مساحة العمل
         self.extra_roots_display: List[str] = []
@@ -145,11 +146,21 @@ class CapabilityManager:
 
     def is_path_in_workspace(self, target_path: str) -> bool:
         """Check whether target_path resides within workspace_root or an attached extra root."""
+        raw = str(target_path or "").strip()
+        if not raw:
+            return not self.workspace_root
         try:
-            if os.path.isabs(target_path):
-                norm_t = os.path.normcase(os.path.abspath(target_path))
+            if os.path.isabs(raw):
+                norm_t = os.path.normcase(os.path.abspath(raw))
                 for er in getattr(self, "extra_roots", []) or []:
                     if os.path.commonpath([er, norm_t]) == er:
+                        return True
+            else:
+                # Also match relative paths starting with an extra root's folder name (e.g. 'OtherProj/file.py')
+                norm_rel = raw.replace("\\", "/").lstrip("./")
+                for er in getattr(self, "extra_roots", []) or []:
+                    er_base = os.path.basename(er)
+                    if er_base and (norm_rel.lower() == er_base.lower() or norm_rel.lower().startswith(er_base.lower() + "/")):
                         return True
         except Exception:
             pass
@@ -157,10 +168,10 @@ class CapabilityManager:
             return True
         try:
             norm_root = os.path.normcase(os.path.abspath(self.workspace_root))
-            if not os.path.isabs(target_path):
-                resolved_target = os.path.join(self.workspace_root, target_path)
+            if not os.path.isabs(raw):
+                resolved_target = os.path.join(self.workspace_root, raw)
             else:
-                resolved_target = target_path
+                resolved_target = raw
             norm_target = os.path.normcase(os.path.abspath(resolved_target))
             return os.path.commonpath([norm_root, norm_target]) == norm_root
         except Exception:

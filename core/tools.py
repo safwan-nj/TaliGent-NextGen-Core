@@ -657,9 +657,9 @@ class ToolRegistry:
                 orig_w, orig_h = im.size
                 dims_str = f"{orig_w}x{orig_h}"
                 rgb = im.convert("RGB")
-                rgb.thumbnail((1024, 1024))
+                rgb.thumbnail((1536, 1536))
                 buf = _io.BytesIO()
-                rgb.save(buf, format="JPEG", quality=88)
+                rgb.save(buf, format="JPEG", quality=92)
                 b64_str = _b64.b64encode(buf.getvalue()).decode("ascii")
         except Exception:
             try:
@@ -672,7 +672,7 @@ class ToolRegistry:
             "ok": True,
             "output": (
                 f"Image '{os.path.basename(filepath)}' ({dims_str}) has been loaded into your visual input for the next step. "
-                f"Look carefully at the image now and describe its REAL facial features, ethnicity, hair, beard, clothing, or visual defects accurately."
+                f"Inspect the actual contents of the image carefully (scanned document/text, UI screenshot, diagram, or photo) and respond accurately based on what is truly visible."
             ),
             "_image_base64": b64_str,
         }
@@ -1413,15 +1413,15 @@ class ToolRegistry:
         )
         if user_timeout is not None:
             try:
-                cmd_timeout = max(10.0, min(float(user_timeout), 600.0))
+                cmd_timeout = max(10.0, min(float(user_timeout), 1800.0))
             except (ValueError, TypeError):
-                cmd_timeout = 300.0 if any(kw in cmd_lower for kw in heavy_keywords) else 120.0
+                cmd_timeout = 300.0 if any(kw in cmd_lower for kw in heavy_keywords) else 180.0
         elif any(kw in cmd_lower for kw in heavy_keywords):
-            cmd_timeout = 300.0  # 5 minutes for compilation/building
+            cmd_timeout = 300.0  # 5 minutes idle threshold for compilation/building
         else:
-            cmd_timeout = 120.0  # 2 minutes default (instead of suffocating 35s)
+            cmd_timeout = 180.0  # 3 minutes idle threshold
 
-        logger.info(f"Executing system command (cwd={cwd}, timeout={cmd_timeout:.0f}s): {cmd}")
+        logger.info(f"Executing system command (cwd={cwd}, idle_timeout={cmd_timeout:.0f}s): {cmd}")
         proc: Optional[asyncio.subprocess.Process] = None
         try:
             popen_kwargs: Dict[str, Any] = {
@@ -1441,9 +1441,73 @@ class ToolRegistry:
                 cwd=cwd,
                 **popen_kwargs
             )
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=cmd_timeout)
-            out = stdout.decode("utf-8", errors="replace").replace("\x00", "").strip()
-            err = stderr.decode("utf-8", errors="replace").replace("\x00", "").strip()
+
+            # Activity-aware line streaming: reset idle timer whenever the process produces output,
+            # and emit live Long-Task Watcher heartbeats so active long tasks are NEVER cut prematurely.
+            out_lines: List[str] = []
+            err_lines: List[str] = []
+            start_ts = time.monotonic()
+            last_activity_ts = start_ts
+            last_line_preview = ""
+            last_hb_ts = start_ts
+
+            async def _read_stream(stream: Optional[asyncio.StreamReader], target: List[str]) -> None:
+                nonlocal last_activity_ts, last_line_preview
+                if not stream:
+                    return
+                while True:
+                    chunk = await stream.readline()
+                    if not chunk:
+                        break
+                    last_activity_ts = time.monotonic()
+                    decoded = chunk.decode("utf-8", errors="replace").replace("\x00", "")
+                    target.append(decoded)
+                    s_clean = decoded.strip()
+                    if s_clean:
+                        last_line_preview = s_clean[-140:]
+
+            async def _emit_cmd_watcher(active: bool, text: str = "") -> None:
+                try:
+                    import core.bus as _cb
+                    bm = getattr(_cb, "bus_manager", None)
+                    if bm and hasattr(bm, "broadcast_raw"):
+                        await bm.broadcast_raw({
+                            "type": "watcher_status",
+                            "active": active,
+                            "elapsed_sec": int(max(0, time.monotonic() - start_ts)),
+                            "status_text": text,
+                            "step_info": "run_command",
+                        })
+                except Exception:
+                    pass
+
+            read_tasks = asyncio.gather(
+                _read_stream(proc.stdout, out_lines),
+                _read_stream(proc.stderr, err_lines),
+            )
+            wait_task = asyncio.create_task(proc.wait())
+            hb_emitted = False
+            try:
+                while not wait_task.done():
+                    now_ts = time.monotonic()
+                    idle_elapsed = now_ts - last_activity_ts
+                    if idle_elapsed >= cmd_timeout:
+                        raise asyncio.TimeoutError()
+                    if (now_ts - start_ts) >= 8.0 and (now_ts - last_hb_ts) >= 5.0:
+                        hb_emitted = True
+                        last_hb_ts = now_ts
+                        status_msg = f"⏳ قيد التنفيذ ({int(now_ts - start_ts)}ث)" + (f": {last_line_preview}" if last_line_preview else "...")
+                        await _emit_cmd_watcher(True, status_msg)
+                    await asyncio.sleep(0.35)
+                await asyncio.wait_for(read_tasks, timeout=10.0)
+            finally:
+                if not read_tasks.done():
+                    read_tasks.cancel()
+                if hb_emitted:
+                    await _emit_cmd_watcher(False)
+
+            out = "".join(out_lines).strip()
+            err = "".join(err_lines).strip()
             is_success = (proc.returncode == 0)
             if out and err:
                 output_msg = f"{out}\nStderr:\n{err}"

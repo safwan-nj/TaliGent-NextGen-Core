@@ -107,6 +107,12 @@ class BusManager:
                         if req_max_steps is not None:
                             ms_val = max(5, min(60, int(req_max_steps)))
                             setattr(_caps, "max_steps", ms_val)
+                        if isinstance(data.get("extra_roots"), list):
+                            _caps.set_extra_roots(data.get("extra_roots"))
+                        if "auto_compact_context" in data:
+                            _caps.auto_compact_context = bool(data.get("auto_compact_context"))
+                        if "compaction_threshold" in data:
+                            _caps.compaction_threshold = max(40, min(95, int(data.get("compaction_threshold") or 75)))
                     except Exception:
                         pass
                     if self.goal_handler:
@@ -322,9 +328,34 @@ class BusManager:
                     if isinstance(scopes.get("extra_roots"), list):
                         from core.capabilities import capabilities as _caps
                         _caps.set_extra_roots(scopes.get("extra_roots"))
+                    if "auto_compact_context" in scopes or "compaction_threshold" in scopes:
+                        from core.capabilities import capabilities as _caps
+                        if "auto_compact_context" in scopes:
+                            _caps.auto_compact_context = bool(scopes.get("auto_compact_context"))
+                        if "compaction_threshold" in scopes:
+                            _caps.compaction_threshold = max(40, min(95, int(scopes.get("compaction_threshold") or 75)))
                     await websocket.send(json.dumps({
                         "type": "security_updated",
                         "scopes": scopes
+                    }))
+
+                elif msg_type == "set_context_settings":
+                    from core.capabilities import capabilities as _caps
+                    if "auto_compact_context" in data:
+                        _caps.auto_compact_context = bool(data.get("auto_compact_context"))
+                    if "compaction_threshold" in data:
+                        _caps.compaction_threshold = max(40, min(95, int(data.get("compaction_threshold") or 75)))
+                    if getattr(self, "context_settings_handler", None):
+                        try:
+                            res = self.context_settings_handler(_caps.auto_compact_context, _caps.compaction_threshold)
+                            if asyncio.iscoroutine(res):
+                                await res
+                        except Exception:
+                            pass
+                    await websocket.send(json.dumps({
+                        "type": "context_settings_updated",
+                        "auto_compact_context": _caps.auto_compact_context,
+                        "compaction_threshold": _caps.compaction_threshold,
                     }))
 
                 elif msg_type == "set_reasoning":
@@ -417,10 +448,11 @@ class BusManager:
                 elif msg_type == "transcribe_audio":
                     logger.info("BusManager: Audio transcription requested.")
                     audio_b64 = data.get("audio_data")
-                    lang_code = data.get("language", "ar-SA")
+                    lang_code = data.get("language", "auto")
                     try:
-                        import base64, io
+                        import base64
                         import speech_recognition as sr
+                        from core.stt_whisper import transcribe_wav_sync
                         audio_bytes = base64.b64decode(audio_b64)
                         if not audio_bytes.startswith(b"RIFF"):
                             import subprocess, tempfile
@@ -441,16 +473,15 @@ class BusManager:
                                         os.remove(fp)
                                     except OSError:
                                         pass
-                        wav_io = io.BytesIO(audio_bytes)
-                        r = sr.Recognizer()
-                        with sr.AudioFile(wav_io) as source:
-                            audio = r.record(source)
                         loop = asyncio.get_running_loop()
-                        text = await loop.run_in_executor(None, lambda: r.recognize_google(audio, language=lang_code))
-                        logger.info(f"BusManager: Transcribed successfully: {text}")
+                        text, engine_used = await loop.run_in_executor(
+                            None, lambda: transcribe_wav_sync(audio_bytes, lang_code=lang_code)
+                        )
+                        logger.info(f"BusManager: Transcribed successfully ({engine_used}): {text}")
                         await websocket.send(json.dumps({
                             "type": "transcription_result",
-                            "status": "success",
+                            "status": "success" if text else "empty",
+                            "engine": engine_used,
                             "text": text
                         }))
                     except sr.UnknownValueError:

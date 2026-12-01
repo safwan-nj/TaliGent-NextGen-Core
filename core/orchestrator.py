@@ -120,6 +120,33 @@ class TaskOrchestrator:
                 lines.append("Files: (workspace is empty)")
         except Exception:
             pass
+
+        extra_roots = list(getattr(capabilities, "extra_roots_display", None) or getattr(capabilities, "extra_roots", None) or [])
+        if extra_roots:
+            extra_blocks = []
+            for er in extra_roots:
+                try:
+                    if not er or not os.path.isdir(er):
+                        continue
+                    e_dirs, e_files = [], []
+                    for entry in sorted(e for e in os.listdir(er) if not e.startswith(".") and e not in skip_dirs):
+                        full = os.path.join(er, entry)
+                        if os.path.isfile(full):
+                            e_files.append(entry)
+                        elif os.path.isdir(full):
+                            e_dirs.append(entry)
+                    block = [f"- Extra Root: {er}"]
+                    if e_dirs:
+                        block.append(f"  Directories: {', '.join(e_dirs[:15])}")
+                    if e_files:
+                        block.append(f"  Files: {', '.join(e_files[:25])}")
+                    extra_blocks.append("\n".join(block))
+                except Exception:
+                    pass
+            if extra_blocks:
+                lines.append("Attached Extra Workspace Folders (FULL READ/WRITE/EDIT ACCESS GRANTED — NO PERMISSION NEEDED):")
+                lines.extend(extra_blocks)
+
         return "\n".join(lines)
 
     @staticmethod

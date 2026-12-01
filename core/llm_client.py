@@ -87,7 +87,7 @@ class LLMClient:
     """
     Client for interacting with an OpenAI-compatible LLM server (LM Studio, OpenAI, etc.).
     """
-    def __init__(self, base_url: str, model_name: str, api_key: str = "", timeout: float = 360.0):
+    def __init__(self, base_url: str, model_name: str, api_key: str = "", timeout: float = 600.0):
         self.base_url = base_url.rstrip("/")
         self.model_name = model_name
         self.api_key = api_key
@@ -180,7 +180,7 @@ class LLMClient:
 
         conn = None
         try:
-            sock_timeout = min(float(self.timeout or 120.0), 95.0)
+            sock_timeout = max(300.0, float(self.timeout or 600.0))
             if scheme == "https":
                 import ssl
                 ctx = ssl.create_default_context()
@@ -1226,7 +1226,7 @@ class LLMClient:
         conn = None
         resp = None
         try:
-            sock_timeout = min(float(self.timeout or 120.0), 90.0)
+            sock_timeout = max(300.0, float(self.timeout or 600.0))
             if scheme == "https":
                 import ssl
                 conn = http.client.HTTPSConnection(host, port, timeout=sock_timeout, context=ssl.create_default_context())

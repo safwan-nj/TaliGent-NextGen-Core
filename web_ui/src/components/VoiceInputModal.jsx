@@ -9,6 +9,9 @@ export default function VoiceInputModal({ isOpen, onClose, onTranscriptionComple
   const [transcript, setTranscript] = useState('');
   const [statusText, setStatusText] = useState('');
   const [volumeLevel, setVolumeLevel] = useState(0);
+  const [sttLang, setSttLang] = useState('auto');
+  const sttLangRef = useRef('auto');
+  sttLangRef.current = sttLang;
   
   const recognitionRef = useRef(null);
   const mediaStreamRef = useRef(null);
@@ -40,7 +43,9 @@ export default function VoiceInputModal({ isOpen, onClose, onTranscriptionComple
         const recognition = new SpeechRecognition();
         recognition.continuous = true;
         recognition.interimResults = true;
-        recognition.lang = lang === 'ar' ? 'ar-SA' : lang === 'de' ? 'de-DE' : 'en-US';
+        recognition.lang = sttLang === 'auto'
+          ? (lang === 'ar' ? 'ar-SA' : lang === 'de' ? 'de-DE' : 'en-US')
+          : sttLang;
 
         recognition.onresult = (event) => {
           let currentTranscript = '';
@@ -212,13 +217,13 @@ export default function VoiceInputModal({ isOpen, onClose, onTranscriptionComple
         const timeout = setTimeout(() => {
           try { ws.close(); } catch {}
           resolve('');
-        }, 8000);
+        }, 45000);
 
         ws.onopen = () => {
           ws.send(JSON.stringify({
             type: 'transcribe_audio',
             audio_data: b64Data,
-            language: lang === 'ar' ? 'ar-SA' : lang === 'de' ? 'de-DE' : 'en-US'
+            language: sttLangRef.current || 'auto'
           }));
         };
 
@@ -351,6 +356,29 @@ export default function VoiceInputModal({ isOpen, onClose, onTranscriptionComple
         <h3 className="text-base font-bold text-white mb-1 drop-shadow">
           {t('voiceDictationTitle')}
         </h3>
+
+        {/* Language selector pill: Auto (AR+EN+DE mixed speech) or specific language */}
+        <div className="flex items-center justify-center gap-1.5 mb-2">
+          {[
+            { id: 'auto', label: 'Auto 🌐 (AR+EN+DE)' },
+            { id: 'ar-SA', label: 'عربي' },
+            { id: 'en-US', label: 'EN' },
+            { id: 'de-DE', label: 'DE' },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setSttLang(opt.id)}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition-colors ${
+                sttLang === opt.id
+                  ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/60'
+                  : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
         
         <p className="text-xs text-slate-300 mb-3 px-2">
           {isRecording 
