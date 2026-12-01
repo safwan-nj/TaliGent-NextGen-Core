@@ -1,6 +1,61 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { FiMic, FiSquare, FiX, FiCheck, FiRadio, FiLoader } from 'react-icons/fi';
 import { useI18n } from '../hooks/useI18n.js';
+import { APP_CONFIG } from '../constants/config.js';
+
+// Pure-JS 16kHz Mono 16-bit PCM WAV encoder (works offline/in Electron without WebM/ffmpeg)
+function encodePcmToWav16k(chunks, inputRate) {
+  let totalLen = 0;
+  for (let i = 0; i < chunks.length; i++) totalLen += chunks[i].length;
+  const merged = new Float32Array(totalLen);
+  let offset = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    merged.set(chunks[i], offset);
+    offset += chunks[i].length;
+  }
+
+  const targetRate = 16000;
+  let samples = merged;
+  if (inputRate && inputRate !== targetRate && totalLen > 0) {
+    const ratio = inputRate / targetRate;
+    const outLen = Math.max(1, Math.floor(totalLen / ratio));
+    const downsampled = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const srcIdx = i * ratio;
+      const idx0 = Math.floor(srcIdx);
+      const idx1 = Math.min(idx0 + 1, totalLen - 1);
+      const frac = srcIdx - idx0;
+      downsampled[i] = merged[idx0] * (1 - frac) + merged[idx1] * frac;
+    }
+    samples = downsampled;
+  }
+
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (off, s) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  let byteOffset = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(byteOffset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    byteOffset += 2;
+  }
+  return new Blob([buffer], { type: 'audio/wav' });
+}
 
 export default function VoiceInputModal({ isOpen, onClose, onTranscriptionComplete }) {
   const { t, lang } = useI18n();
@@ -12,16 +67,37 @@ export default function VoiceInputModal({ isOpen, onClose, onTranscriptionComple
   const [sttLang, setSttLang] = useState('auto');
   const sttLangRef = useRef('auto');
   sttLangRef.current = sttLang;
-  
-  const recognitionRef = useRef(null);
+
+  const isRecordingRef = useRef(false);
+  const transcriptRef = useRef('');
+  transcriptRef.current = transcript;
+  const isMountedRef = useRef(true);
+
   const mediaStreamRef = useRef(null);
   const audioContextRef = useRef(null);
   const analyserRef = useRef(null);
+  const sourceNodeRef = useRef(null);
+  const processorRef = useRef(null);
+  const silentGainRef = useRef(null);
   const animationFrameRef = useRef(null);
-  const mediaRecorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
+  const sampleRateRef = useRef(48000);
 
-  // Initialize and start recording session
+  const pcmChunksRef = useRef([]);
+  const totalSamplesRef = useRef(0);
+  const silenceSamplesRef = useRef(0);
+  const hasSpeechRef = useRef(false);
+
+  const pendingBlobsRef = useRef([]);
+  const isDrainingRef = useRef(false);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // Initialize and start recording session when modal opens
   useEffect(() => {
     if (!isOpen) {
       cleanup();
@@ -29,255 +105,323 @@ export default function VoiceInputModal({ isOpen, onClose, onTranscriptionComple
     }
 
     setTranscript('');
-    setIsRecording(true);
+    transcriptRef.current = '';
     setIsProcessing(false);
-    setStatusText(t('micActiveListening'));
-
-    // 1. Start audio visualizer and audio recorder
     startAudioRecordingAndMetering();
-
-    // 2. Attempt Web Speech recognition as complementary real-time live preview
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRecognition) {
-      try {
-        const recognition = new SpeechRecognition();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.lang = sttLang === 'auto'
-          ? (lang === 'ar' ? 'ar-SA' : lang === 'de' ? 'de-DE' : 'en-US')
-          : sttLang;
-
-        recognition.onresult = (event) => {
-          let currentTranscript = '';
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            currentTranscript += event.results[i][0].transcript;
-          }
-          if (currentTranscript) {
-            setTranscript(currentTranscript);
-          }
-        };
-
-        recognition.onerror = (event) => {
-          console.log('WebSpeech fallback notice:', event.error);
-        };
-
-        recognitionRef.current = recognition;
-        recognition.start();
-      } catch (err) {
-        console.log('SpeechRecognition unavailable:', err);
-      }
-    }
 
     return () => {
       cleanup();
     };
-  }, [isOpen, lang]);
+  }, [isOpen]);
 
-  const startAudioRecordingAndMetering = async () => {
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-
-      // Metering & Visualizer
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        const audioCtx = new AudioCtx();
-        audioContextRef.current = audioCtx;
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 64;
-        analyserRef.current = analyser;
-        const source = audioCtx.createMediaStreamSource(stream);
-        source.connect(analyser);
-
-        const dataArray = new Uint8Array(analyser.frequencyBinCount);
-        const updateVolume = () => {
-          if (!analyserRef.current) return;
-          analyserRef.current.getByteFrequencyData(dataArray);
-          let sum = 0;
-          for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
-          const avg = sum / dataArray.length;
-          setVolumeLevel(Math.min(100, Math.round(avg * 1.5)));
-          animationFrameRef.current = requestAnimationFrame(updateVolume);
-        };
-        updateVolume();
-      }
-
-      // MediaRecorder for backend high-fidelity audio transcription
-      audioChunksRef.current = [];
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) {
-          audioChunksRef.current.push(e.data);
-        }
-      };
-
-      recorder.start(250); // Collect in slices
-    } catch (e) {
-      console.warn('Audio metering error:', e);
-      setStatusText(t('micAccessDenied'));
-    }
-  };
-
-  const cleanup = () => {
+  const cleanupAudioOnly = () => {
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
       animationFrameRef.current = null;
     }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      try { mediaRecorderRef.current.stop(); } catch {}
+    if (processorRef.current) {
+      try { processorRef.current.onaudioprocess = null; } catch {}
+      try { processorRef.current.disconnect(); } catch {}
+      processorRef.current = null;
     }
+    if (silentGainRef.current) {
+      try { silentGainRef.current.disconnect(); } catch {}
+      silentGainRef.current = null;
+    }
+    if (sourceNodeRef.current) {
+      try { sourceNodeRef.current.disconnect(); } catch {}
+      sourceNodeRef.current = null;
+    }
+    analyserRef.current = null;
     if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
       mediaStreamRef.current = null;
     }
     if (audioContextRef.current) {
       try { audioContextRef.current.close(); } catch {}
       audioContextRef.current = null;
     }
-    if (recognitionRef.current) {
-      try { recognitionRef.current.abort(); } catch {}
-      recognitionRef.current = null;
-    }
+    isRecordingRef.current = false;
     setIsRecording(false);
     setVolumeLevel(0);
   };
 
-  // Encode an AudioBuffer into 16kHz Mono 16-bit PCM WAV Blob so Python SpeechRecognition reads it natively
-  const convertBlobToWav = async (blob) => {
-    const arrayBuf = await blob.arrayBuffer();
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AudioCtx();
-    try {
-      const decoded = await ctx.decodeAudioData(arrayBuf);
-      const targetRate = 16000;
-      const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * targetRate)), targetRate);
-      const src = offline.createBufferSource();
-      src.buffer = decoded;
-      src.connect(offline.destination);
-      src.start(0);
-      const rendered = await offline.startRendering();
-      const samples = rendered.getChannelData(0);
-      const buffer = new ArrayBuffer(44 + samples.length * 2);
-      const view = new DataView(buffer);
-      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
-      writeStr(0, 'RIFF');
-      view.setUint32(4, 36 + samples.length * 2, true);
-      writeStr(8, 'WAVE');
-      writeStr(12, 'fmt ');
-      view.setUint32(16, 16, true);
-      view.setUint16(20, 1, true);
-      view.setUint16(22, 1, true);
-      view.setUint32(24, targetRate, true);
-      view.setUint32(28, targetRate * 2, true);
-      view.setUint16(32, 2, true);
-      view.setUint16(34, 16, true);
-      writeStr(36, 'data');
-      view.setUint32(40, samples.length * 2, true);
-      let offset = 44;
-      for (let i = 0; i < samples.length; i++) {
-        const s = Math.max(-1, Math.min(1, samples[i]));
-        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
-        offset += 2;
-      }
-      return new Blob([buffer], { type: 'audio/wav' });
-    } finally {
-      try { await ctx.close(); } catch {}
-    }
+  const cleanup = () => {
+    cleanupAudioOnly();
+    pendingBlobsRef.current = [];
+    pcmChunksRef.current = [];
+    totalSamplesRef.current = 0;
+    silenceSamplesRef.current = 0;
+    hasSpeechRef.current = false;
   };
 
-  // Convert WebM/WAV audio blob to standard WAV base64 and transcribe via backend bus WebSocket
-  const transcribeAudioViaBackend = async (blob) => {
-    setIsProcessing(true);
-    setStatusText(t('transcribingAudio'));
-    try {
-      let wavBlob = blob;
+  const sendWavToBackend = async (wavBlob) => {
+    const reader = new FileReader();
+    const base64Promise = new Promise((resolve, reject) => {
+      reader.onloadend = () => {
+        const res = reader.result || '';
+        const base64 = String(res).split(',')[1] || '';
+        resolve(base64);
+      };
+      reader.onerror = reject;
+    });
+    reader.readAsDataURL(wavBlob);
+    const b64Data = await base64Promise;
+    if (!b64Data) return { text: '', status: 'empty' };
+
+    const ws = new WebSocket(APP_CONFIG.WS_URL);
+    return await new Promise((resolve) => {
+      let settled = false;
+      const finish = (res) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        try { ws.close(); } catch {}
+        resolve(res);
+      };
+
+      const timeout = setTimeout(() => {
+        finish({ text: '', status: 'timeout' });
+      }, 45000);
+
+      ws.onopen = () => {
+        ws.send(JSON.stringify({
+          type: 'transcribe_audio',
+          audio_data: b64Data,
+          language: sttLangRef.current || 'auto',
+        }));
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'transcription_result') {
+            finish({
+              text: data.text || '',
+              status: data.status || 'success',
+              error: data.error || '',
+            });
+          }
+        } catch {}
+      };
+
+      ws.onerror = () => {
+        finish({ text: '', status: 'error', error: 'WebSocket connection failed' });
+      };
+
+      ws.onclose = () => {
+        finish({ text: '', status: 'closed' });
+      };
+    });
+  };
+
+  const enqueueTranscription = (wavBlob) => {
+    pendingBlobsRef.current.push(wavBlob);
+    if (isDrainingRef.current) return;
+
+    const drainQueue = async () => {
+      isDrainingRef.current = true;
+      if (isMountedRef.current) {
+        setIsProcessing(true);
+        if (!isRecordingRef.current) {
+          setStatusText(t('transcribingAudio'));
+        }
+      }
       try {
-        wavBlob = await convertBlobToWav(blob);
-      } catch (convErr) {
-        console.warn('WAV conversion fallback:', convErr);
+        while (pendingBlobsRef.current.length > 0 && isMountedRef.current) {
+          const nextBlob = pendingBlobsRef.current.shift();
+          const res = await sendWavToBackend(nextBlob);
+          if (!isMountedRef.current) break;
+
+          const cleanText = (res.text || '').trim();
+          if (cleanText) {
+            setTranscript((prev) => {
+              const updated = prev && prev.trim() ? `${prev.trim()} ${cleanText}` : cleanText;
+              transcriptRef.current = updated;
+              return updated;
+            });
+            setStatusText(isRecordingRef.current ? t('micActiveListening') : t('transcriptionComplete'));
+          } else if (res.status === 'error' && res.error) {
+            setStatusText(t('sttError', { error: res.error }));
+          }
+        }
+      } catch (err) {
+        console.warn('Backend STT failed:', err);
+      } finally {
+        isDrainingRef.current = false;
+        if (isMountedRef.current) {
+          setIsProcessing(false);
+          if (!isRecordingRef.current && !transcriptRef.current.trim()) {
+            setStatusText((prev) => (prev && prev.includes(':')) ? prev : t('noClearSpeech'));
+          } else if (!isRecordingRef.current && transcriptRef.current.trim()) {
+            setStatusText(t('transcriptionComplete'));
+          }
+        }
       }
-      const reader = new FileReader();
-      const base64Promise = new Promise((resolve, reject) => {
-        reader.onloadend = () => {
-          const res = reader.result;
-          const base64 = res.split(',')[1];
-          resolve(base64);
-        };
-        reader.onerror = reject;
-      });
-      reader.readAsDataURL(wavBlob);
-      const b64Data = await base64Promise;
+    };
 
-      const ws = new WebSocket('ws://127.0.0.1:8765');
-      const text = await new Promise((resolve) => {
-        const timeout = setTimeout(() => {
-          try { ws.close(); } catch {}
-          resolve('');
-        }, 45000);
+    drainQueue();
+  };
 
-        ws.onopen = () => {
-          ws.send(JSON.stringify({
-            type: 'transcribe_audio',
-            audio_data: b64Data,
-            language: sttLangRef.current || 'auto'
-          }));
-        };
+  const startAudioRecordingAndMetering = async () => {
+    cleanupAudioOnly();
+    pcmChunksRef.current = [];
+    totalSamplesRef.current = 0;
+    silenceSamplesRef.current = 0;
+    hasSpeechRef.current = false;
+    isRecordingRef.current = true;
+    setIsRecording(true);
+    setStatusText(t('micActiveListening'));
 
-        ws.onmessage = (event) => {
-          try {
-            const data = JSON.parse(event.data);
-            if (data.type === 'transcription_result') {
-              clearTimeout(timeout);
-              ws.close();
-              if (data.status === 'error' && data.error) {
-                setStatusText(t('sttError', { error: data.error }));
-              }
-              resolve(data.text || '');
-            }
-          } catch {}
-        };
-
-        ws.onerror = () => {
-          clearTimeout(timeout);
-          resolve('');
-        };
-      });
-
-      if (text && text.trim()) {
-        setTranscript(text.trim());
-        setStatusText(t('transcriptionComplete'));
-      } else if (!transcript.trim()) {
-        setStatusText(t('noClearSpeech'));
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setStatusText(t('micAccessDenied'));
+        isRecordingRef.current = false;
+        setIsRecording(false);
+        return;
       }
-    } catch (err) {
-      console.warn('Backend STT failed:', err);
-    } finally {
-      setIsProcessing(false);
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      if (!isRecordingRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      mediaStreamRef.current = stream;
+
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) {
+        setStatusText(t('micAccessDenied'));
+        return;
+      }
+
+      const audioCtx = new AudioCtx();
+      if (audioCtx.state === 'suspended') {
+        try { await audioCtx.resume(); } catch {}
+      }
+      audioContextRef.current = audioCtx;
+      const sr = audioCtx.sampleRate || 48000;
+      sampleRateRef.current = sr;
+
+      const source = audioCtx.createMediaStreamSource(stream);
+      sourceNodeRef.current = source;
+
+      // Metering & Visualizer
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 64;
+      analyserRef.current = analyser;
+      source.connect(analyser);
+
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      const updateVolume = () => {
+        if (!analyserRef.current) return;
+        analyserRef.current.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+        const avg = sum / dataArray.length;
+        setVolumeLevel(Math.min(100, Math.round(avg * 1.5)));
+        animationFrameRef.current = requestAnimationFrame(updateVolume);
+      };
+      updateVolume();
+
+      // Direct PCM capture + live VAD auto-chunking (routed via zero-gain node to avoid speaker echo)
+      const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      processorRef.current = processor;
+      const silentGain = audioCtx.createGain();
+      silentGain.gain.value = 0;
+      silentGainRef.current = silentGain;
+
+      processor.onaudioprocess = (e) => {
+        if (!isRecordingRef.current) return;
+        const ch = e.inputBuffer.getChannelData(0);
+        const copy = new Float32Array(ch.length);
+        copy.set(ch);
+
+        let sumSq = 0;
+        for (let i = 0; i < copy.length; i++) {
+          sumSq += copy[i] * copy[i];
+        }
+        const rms = Math.sqrt(sumSq / copy.length);
+        const isSpeech = rms > 0.015;
+
+        pcmChunksRef.current.push(copy);
+        totalSamplesRef.current += copy.length;
+
+        if (isSpeech) {
+          hasSpeechRef.current = true;
+          silenceSamplesRef.current = 0;
+        } else {
+          silenceSamplesRef.current += copy.length;
+        }
+
+        if (hasSpeechRef.current) {
+          const pauseFlush = silenceSamplesRef.current >= sr * 1.3 && totalSamplesRef.current >= sr * 0.45;
+          const maxDurationFlush = totalSamplesRef.current >= sr * 10;
+          if (pauseFlush || maxDurationFlush) {
+            const chunksToSend = pcmChunksRef.current;
+            pcmChunksRef.current = [];
+            totalSamplesRef.current = 0;
+            silenceSamplesRef.current = 0;
+            hasSpeechRef.current = false;
+            const wavBlob = encodePcmToWav16k(chunksToSend, sr);
+            enqueueTranscription(wavBlob);
+          }
+        } else if (totalSamplesRef.current > sr * 1.5) {
+          // Trim older silent pre-roll chunks down to ~0.5s
+          const maxPreRollSamples = Math.floor(sr * 0.5);
+          while (pcmChunksRef.current.length > 1 && totalSamplesRef.current - pcmChunksRef.current[0].length >= maxPreRollSamples) {
+            const dropped = pcmChunksRef.current.shift();
+            totalSamplesRef.current -= dropped.length;
+          }
+        }
+      };
+
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(audioCtx.destination);
+    } catch (e) {
+      console.warn('Audio capture error:', e);
+      isRecordingRef.current = false;
+      setIsRecording(false);
+      setStatusText(t('micAccessDenied'));
     }
   };
 
   const handleStopRecording = () => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        transcribeAudioViaBackend(audioBlob);
-      };
-      mediaRecorderRef.current.stop();
+    const sr = sampleRateRef.current || 48000;
+    const remainingChunks = pcmChunksRef.current;
+    const remainingSamples = totalSamplesRef.current;
+    const spokeInTail = hasSpeechRef.current || remainingSamples >= sr * 0.25;
+
+    pcmChunksRef.current = [];
+    totalSamplesRef.current = 0;
+    silenceSamplesRef.current = 0;
+    hasSpeechRef.current = false;
+
+    cleanupAudioOnly();
+
+    if (remainingChunks.length > 0 && spokeInTail) {
+      const wavBlob = encodePcmToWav16k(remainingChunks, sr);
+      enqueueTranscription(wavBlob);
+    } else if (!isDrainingRef.current && pendingBlobsRef.current.length === 0) {
+      if (!transcriptRef.current.trim()) {
+        setStatusText(t('noClearSpeech'));
+      } else {
+        setStatusText(t('transcriptionComplete'));
+      }
     }
-    if (recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch {}
-    }
-    setIsRecording(false);
   };
 
   const handleStopAndSend = () => {
+    const finalTxt = transcriptRef.current.trim();
     cleanup();
-    if (transcript.trim() && onTranscriptionComplete) {
-      onTranscriptionComplete(transcript.trim());
+    if (finalTxt && onTranscriptionComplete) {
+      onTranscriptionComplete(finalTxt);
     }
     onClose();
   };

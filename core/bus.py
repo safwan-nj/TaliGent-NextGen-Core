@@ -449,9 +449,15 @@ class BusManager:
                     logger.info("BusManager: Audio transcription requested.")
                     audio_b64 = data.get("audio_data")
                     lang_code = data.get("language", "auto")
+                    if not audio_b64:
+                        await websocket.send(json.dumps({
+                            "type": "transcription_result",
+                            "status": "empty",
+                            "text": ""
+                        }))
+                        continue
                     try:
                         import base64
-                        import speech_recognition as sr
                         from core.stt_whisper import transcribe_wav_sync
                         audio_bytes = base64.b64decode(audio_b64)
                         if not audio_bytes.startswith(b"RIFF"):
@@ -483,12 +489,6 @@ class BusManager:
                             "status": "success" if text else "empty",
                             "engine": engine_used,
                             "text": text
-                        }))
-                    except sr.UnknownValueError:
-                        await websocket.send(json.dumps({
-                            "type": "transcription_result",
-                            "status": "empty",
-                            "text": ""
                         }))
                     except Exception as e:
                         logger.warning(f"BusManager STT warning: {e}")
@@ -780,6 +780,7 @@ class BusManager:
                 process_request=self._process_http_request,
                 ping_interval=30,
                 ping_timeout=120,
+                max_size=32 * 1024 * 1024,
             ):
                 await asyncio.Future()  # Run forever
         except asyncio.CancelledError:

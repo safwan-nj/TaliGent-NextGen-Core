@@ -49,15 +49,46 @@ print(json.dumps({"ok": True, "text": text, "detected_language": getattr(info, "
 '''
 
 
+_FASTER_WHISPER_AVAILABLE: Optional[bool] = None
+
+
+def _has_faster_whisper() -> bool:
+    """Probe once whether `faster_whisper` is installed in `data/voices_env`."""
+    global _FASTER_WHISPER_AVAILABLE
+    if _FASTER_WHISPER_AVAILABLE is not None:
+        return _FASTER_WHISPER_AVAILABLE
+    if not VOICES_PY.is_file():
+        _FASTER_WHISPER_AVAILABLE = False
+        return False
+    try:
+        popen_kw = {}
+        if sys.platform == "win32":
+            popen_kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        proc = subprocess.run(
+            [str(VOICES_PY), "-c", "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('faster_whisper') else 1)"],
+            capture_output=True,
+            timeout=10,
+            env=build_isolated_subprocess_env(VOICES_PY),
+            **popen_kw,
+        )
+        _FASTER_WHISPER_AVAILABLE = (proc.returncode == 0)
+    except Exception:
+        _FASTER_WHISPER_AVAILABLE = False
+    return _FASTER_WHISPER_AVAILABLE
+
+
 def transcribe_wav_sync(wav_bytes: bytes, lang_code: str = "auto") -> Tuple[str, str]:
     """
     Transcribe WAV audio bytes supporting mixed AR+EN+DE speech.
     Returns (transcribed_text, engine_used).
     """
+    if not wav_bytes or len(wav_bytes) < 100:
+        return "", "empty"
+
     clean_lang = str(lang_code or "auto").strip()
 
     # Tier 1: Local Multilingual faster-whisper inside voices_env
-    if VOICES_PY.is_file():
+    if _has_faster_whisper():
         tf_wav = tempfile.NamedTemporaryFile(suffix="_stt.wav", delete=False)
         tf_wav.write(wav_bytes)
         tf_wav.close()
@@ -78,7 +109,7 @@ def transcribe_wav_sync(wav_bytes: bytes, lang_code: str = "auto") -> Tuple[str,
             if proc.returncode == 0 and proc.stdout.strip():
                 last_ln = proc.stdout.strip().splitlines()[-1]
                 parsed = json.loads(last_ln)
-                if parsed.get("ok"):
+                if parsed.get("ok") and str(parsed.get("text") or "").strip():
                     return str(parsed.get("text") or "").strip(), f"whisper:{parsed.get('detected_language') or clean_lang}"
         except Exception:
             pass
@@ -92,10 +123,23 @@ def transcribe_wav_sync(wav_bytes: bytes, lang_code: str = "auto") -> Tuple[str,
     import io
     import speech_recognition as sr
 
-    fb_lang = clean_lang if clean_lang != "auto" else "ar-SA"
-    wav_io = io.BytesIO(wav_bytes)
+    if clean_lang in ("auto", "", "none"):
+        langs_to_try = ["ar-SA", "en-US", "de-DE"]
+    else:
+        langs_to_try = [clean_lang]
+
     r = sr.Recognizer()
-    with sr.AudioFile(wav_io) as source:
+    with sr.AudioFile(io.BytesIO(wav_bytes)) as source:
         audio = r.record(source)
-    text = r.recognize_google(audio, language=fb_lang)
-    return str(text or "").strip(), f"google:{fb_lang}"
+
+    for lg in langs_to_try:
+        try:
+            text = r.recognize_google(audio, language=lg)
+            if text and str(text).strip():
+                return str(text).strip(), f"google:{lg}"
+        except sr.UnknownValueError:
+            continue
+        except sr.RequestError as req_err:
+            raise RuntimeError(f"Google STT request failed: {req_err}")
+
+    return "", "empty"
