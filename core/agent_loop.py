@@ -596,11 +596,11 @@ class AgentLoop:
         tools_schema: List[Dict[str, Any]],
         on_thought_update: Callable[[str], None],
         temperature: float = 0.0,
-        disable_thinking_once: bool = False,
+        concise_retry_level: int = 0,
     ) -> Optional[Dict[str, Any]]:
         """Call native chat_turn when supported; fall back cleanly to get_decision for legacy models/mocks."""
         if hasattr(self.llm, "chat_turn"):
-            kw_extra: Dict[str, Any] = {"disable_thinking_once": True} if disable_thinking_once else {}
+            kw_extra: Dict[str, Any] = {"concise_retry_level": concise_retry_level} if concise_retry_level > 0 else {}
             turn_res = await self.llm.chat_turn(
                 messages,
                 tools=tools_schema,
@@ -761,14 +761,17 @@ class AgentLoop:
             await self._broadcast_raw({"type": "thought_reset"})
             await self._set_state(EngineState.THINKING)
 
-            turn_temp = 0.35 if (identical_fail_streak > 0 or (tool_history and not tool_history[-1]["ok"])) else 0.2
+            if empty_streak > 0:
+                turn_temp = min(0.55, 0.25 + 0.10 * empty_streak)
+            else:
+                turn_temp = 0.35 if (identical_fail_streak > 0 or (tool_history and not tool_history[-1]["ok"])) else 0.2
             try:
                 turn_res = await self._call_llm_turn(
                     messages,
                     tools_schema,
                     _on_live_thought,
                     temperature=turn_temp,
-                    disable_thinking_once=(empty_streak >= 1),
+                    concise_retry_level=empty_streak,
                 )
             except asyncio.CancelledError:
                 if self._is_cancelled():
@@ -788,6 +791,7 @@ class AgentLoop:
                 return AgentRunResult(ok=False, final_text=err_txt, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, error=err_txt, final_messages=self._sanitize_final_messages(messages[1:]))
 
             thought = str(turn_res.get("thought") or "").strip()
+            full_thought = str(turn_res.get("full_thought") or thought or "").strip()
             content = str(turn_res.get("content") or "").strip()
             tcalls = turn_res.get("tool_calls") or []
             raw_tcalls = turn_res.get("raw_tool_calls") or []
@@ -1020,15 +1024,23 @@ class AgentLoop:
 
             empty_streak += 1
             if empty_streak <= 3:
-                thought_hint = f"\nYour partial reasoning before cutoff:\n{thought[-500:]}\n" if thought else ""
+                if len(full_thought) > 2200:
+                    digest = full_thought[:800] + "\n...[truncated]...\n" + full_thought[-1400:]
+                else:
+                    digest = full_thought
+                thought_hint = f"\nYour partial notes from the interrupted reasoning:\n{digest}\n\n" if digest else "\n"
                 recovery_prompt = (
-                    "[EMPTY TURN RECOVERY]: Your previous response did not contain a valid tool call or text answer "
-                    "(likely due to thinking token exhaustion or unescaped Windows backslashes in JSON tool arguments)."
+                    "[THINKING OVERFLOW RECOVERY — ACTION REQUIRED NOW]: Your previous turn ran out of budget inside <think> "
+                    "without emitting a tool call or final answer (do NOT enumerate words or lines one-by-one like '1. word -> correct'!)."
                     f"{thought_hint}"
-                    "Do NOT overthink: immediately emit the next required tool call using forward slashes in Windows paths "
-                    "(e.g. \"D:/folder/file.md\"), or output your final response to the user now."
+                    "Keep <think> strictly under 4 short sentences, do NOT re-check unchanged words, and IMMEDIATELY emit your tool call "
+                    "(for large files, apply edits in focused batches via `replace_file_content` or `write_file` using forward-slash paths like \"D:/folder/file.md\") "
+                    "or write your final answer now."
                 )
-                if messages and messages[-1].get("role") == "user" and str(messages[-1].get("content") or "").startswith("[EMPTY TURN RECOVERY]:"):
+                prev_c = str(messages[-1].get("content") or "") if messages else ""
+                if messages and messages[-1].get("role") == "user" and (
+                    prev_c.startswith("[THINKING OVERFLOW RECOVERY") or prev_c.startswith("[EMPTY TURN RECOVERY]:")
+                ):
                     messages[-1] = {"role": "user", "content": recovery_prompt}
                 else:
                     messages.append({"role": "user", "content": recovery_prompt})

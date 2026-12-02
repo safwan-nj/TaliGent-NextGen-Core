@@ -1205,6 +1205,7 @@ class LLMClient:
         payload: Dict[str, Any],
         on_thought_update: Optional[Callable[[str], None]] = None,
         my_gen: Optional[int] = None,
+        concise_retry_level: int = 0,
     ) -> Dict[str, Any]:
         if my_gen is None:
             my_gen = self._abort_generation
@@ -1256,6 +1257,7 @@ class LLMClient:
             stream_usage: Optional[Dict[str, Any]] = None
             last_emit_ts = 0.0
             last_emitted_thought = ""
+            last_checked_kb = 0
 
             while True:
                 if self._aborted or my_gen != self._abort_generation:
@@ -1324,6 +1326,33 @@ class LLMClient:
                                         on_thought_update(r_txt)
                                     except Exception:
                                         pass
+
+                        # Circuit breaker: halt runaway reasoning loops before context/token exhaustion
+                        if not tc_acc:
+                            r_len = sum(len(x) for x in reasoning_parts)
+                            c_cur = ""
+                            if r_len == 0 and content_parts:
+                                c_cur = "".join(content_parts)
+                                if "<think>" in c_cur and "</think>" not in c_cur:
+                                    r_len = len(c_cur) - c_cur.find("<think>")
+                            if not content_parts or (c_cur and "<think>" in c_cur and "</think>" not in c_cur):
+                                cur_kb = r_len // 1000
+                                if cur_kb > last_checked_kb:
+                                    last_checked_kb = cur_kb
+                                    if concise_retry_level >= 1 and r_len >= 4500:
+                                        logger.warning(f"Aborting runaway thinking on retry ({r_len} chars, level={concise_retry_level}).")
+                                        finish_reason = "thinking_budget_exceeded"
+                                        break
+                                    if concise_retry_level == 0:
+                                        r_joined = "".join(reasoning_parts) or c_cur
+                                        if r_len >= 7000 and len(re.findall(r"(?m)^\s*\d+\.\s+", r_joined)) >= 35:
+                                            logger.warning(f"Aborting runaway numbered-list thinking ({r_len} chars).")
+                                            finish_reason = "thinking_budget_exceeded"
+                                            break
+                                        if r_len >= 24000:
+                                            logger.warning(f"Aborting excessive thinking stream ({r_len} chars).")
+                                            finish_reason = "thinking_budget_exceeded"
+                                            break
                     except Exception:
                         pass
 
@@ -1513,10 +1542,11 @@ class LLMClient:
         if "<think>" in content:
             th_matches = re.findall(r"<think>(.*?)(?:</think>|(?=<tool_call\b)|(?=<function=)|$)", content, flags=re.DOTALL)
             if th_matches and not thought:
-                thought = "\n".join(m.strip() for m in th_matches if m.strip())[:1500]
+                thought = "\n".join(m.strip() for m in th_matches if m.strip())
             content = re.sub(r"<think>.*?(?:</think>|(?=<tool_call\b)|(?=<function=)|$)", "", content, flags=re.DOTALL).strip()
         else:
             content = content.strip()
+        full_thought = thought[:24000]
         thought = thought[:1500]
 
         raw_tc_list = list(raw.get("tool_calls") or [])
@@ -1571,6 +1601,7 @@ class LLMClient:
 
         return {
             "thought": thought,
+            "full_thought": full_thought,
             "content": content,
             "tool_calls": parsed_calls,
             "raw_tool_calls": raw_tcs_out,
@@ -1639,7 +1670,7 @@ class LLMClient:
         tools: Optional[List[Dict[str, Any]]] = None,
         temperature: float = 0.0,
         on_thought_update: Optional[Callable[[str], None]] = None,
-        disable_thinking_once: bool = False,
+        concise_retry_level: int = 0,
     ) -> Optional[Dict[str, Any]]:
         """Execute a native multi-turn OpenAI chat/tool-calling step cleanly with automatic legacy fallback."""
         model_key = (self.base_url, self.model_name)
@@ -1657,15 +1688,6 @@ class LLMClient:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
         self._apply_reasoning_params(payload)
-        if disable_thinking_once:
-            url_low = (self.base_url or "").lower()
-            model_low = str(self.model_name or "").lower()
-            if any(h in url_low for h in ("127.0.0.1", "localhost", ":1234", ":11434", ":8000", ":8080")):
-                payload["chat_template_kwargs"] = {"enable_thinking": False}
-                if "qwen3" in model_low and payload.get("messages") and payload["messages"][0].get("role") == "system":
-                    sys_c = str(payload["messages"][0].get("content") or "")
-                    if "/no_think" not in sys_c:
-                        payload["messages"] = [dict(payload["messages"][0], content=sys_c + "\n/no_think")] + list(payload["messages"][1:])
 
         loop = asyncio.get_running_loop()
         self.last_error = None
@@ -1689,6 +1711,7 @@ class LLMClient:
                 payload,
                 on_thought_update,
                 my_gen,
+                concise_retry_level,
             )
             parsed_turn = self._parse_native_turn_result(raw)
             self._write_llm_trace(
