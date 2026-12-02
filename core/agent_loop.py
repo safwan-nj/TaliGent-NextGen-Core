@@ -3,6 +3,7 @@ import base64
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -28,6 +29,7 @@ class AgentRunResult:
     aborted: bool = False
     error: str = ""
     comfy_media: str = ""
+    final_messages: List[Dict[str, Any]] = field(default_factory=list)
 
 
 class AgentLoop:
@@ -340,6 +342,22 @@ class AgentLoop:
         if not transcript or not hasattr(self.llm, "chat_completion"):
             return
 
+        before_tokens = max(1, sum(_msg_chars(m) for m in messages) // 4)
+        call_id = f"compact_auto_{int(time.time() * 1000)}"
+        await self._broadcast_raw({
+            "type": "tool_call",
+            "call_id": call_id,
+            "name": "compact_context",
+            "args": {"mode": "auto", "threshold_pct": threshold_pct},
+        })
+        await self._broadcast_raw({
+            "type": "compact_status",
+            "active": True,
+            "message": f"Auto-compacting context ({before_tokens:,} tokens)...",
+        })
+
+        compacted_ok = False
+        compact_out = "Auto-compaction skipped (empty summary)."
         try:
             summary = await self.llm.chat_completion(
                 [
@@ -360,8 +378,51 @@ class AgentLoop:
                 # Keep system prompt (0), initial task brief (1), rolling summary, and recent 4 atomic groups
                 rolling_msg = {"role": "user", "content": f"[AUTO-COMPACTED PROGRESS SUMMARY OF EARLIER STEPS]:\n{summary_txt[:3500]}"}
                 messages[:] = [messages[0], messages[1], rolling_msg] + tail_msgs
+                after_tokens = max(1, sum(_msg_chars(m) for m in messages) // 4)
+                compacted_ok = True
+                compact_out = f"Auto-compacted context ({before_tokens:,} -> {after_tokens:,} tokens)."
         except Exception as exc:
+            compact_out = f"Auto-compaction failed: {exc}"
             logger.debug(f"Auto-compact LLM summarization skipped cleanly: {exc}")
+
+        await self._broadcast_raw({
+            "type": "tool_result",
+            "call_id": call_id,
+            "name": "compact_context",
+            "ok": compacted_ok,
+            "output": compact_out,
+        })
+        await self._broadcast_raw({
+            "type": "compact_status",
+            "active": False,
+            "ok": compacted_ok,
+            "compacted": compacted_ok,
+            "message": compact_out,
+            "engine_busy": True,
+        })
+
+    @staticmethod
+    def _sanitize_final_messages(msgs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Shallow-copy messages and strip base64 image payloads for cross-turn session persistence."""
+        out: List[Dict[str, Any]] = []
+        for m in msgs:
+            if not isinstance(m, dict):
+                continue
+            item = dict(m)
+            c = item.get("content")
+            if isinstance(c, list):
+                texts = [
+                    str(p.get("text") or "")
+                    for p in c
+                    if isinstance(p, dict) and p.get("type") == "text"
+                ]
+                has_img = any(isinstance(p, dict) and p.get("type") == "image_url" for p in c)
+                txt = "\n".join(t for t in texts if t).strip()
+                if has_img:
+                    txt = f"{txt}\n[attached image previously analyzed]".strip() if txt else "[attached image previously analyzed]"
+                item["content"] = txt
+            out.append(item)
+        return out
 
     async def _broadcast_raw(self, payload: Dict[str, Any]) -> None:
         if hasattr(self.bus, "broadcast_raw"):
@@ -605,6 +666,7 @@ class AgentLoop:
         vision_provider: Any = None,
         lang: str = "en",
         history_messages: Optional[List[Dict[str, Any]]] = None,
+        session_messages: Optional[List[Dict[str, Any]]] = None,
     ) -> AgentRunResult:
         initial_content: Any = (
             [
@@ -616,22 +678,36 @@ class AgentLoop:
         messages: List[Dict[str, Any]] = [
             {"role": "system", "content": system_prompt},
         ]
-        user_req_tail = user_prompt.rsplit("User Request:\n", 1)[-1].strip() if "User Request:\n" in user_prompt else user_prompt.strip()
-        raw_hist = list(history_messages or [])[-12:]
-        for h_idx, h_msg in enumerate(raw_hist):
-            if not isinstance(h_msg, dict):
-                continue
-            raw_role = str(h_msg.get("role") or "").lower()
-            txt = str(h_msg.get("content") or h_msg.get("text") or "").strip()
-            if not txt:
-                continue
-            if raw_role == "system":
-                messages[0]["content"] = f"{messages[0]['content']}\n\n[PRIOR CONVERSATION SUMMARY]:\n{txt[:5000]}"
-                continue
-            role = "user" if raw_role == "user" else "assistant"
-            if h_idx == len(raw_hist) - 1 and role == "user" and txt == user_req_tail:
-                continue
-            messages.append({"role": role, "content": txt[:3500]})
+        if session_messages:
+            for sm in session_messages:
+                if not isinstance(sm, dict):
+                    continue
+                if str(sm.get("role") or "").lower() == "system":
+                    s_txt = str(sm.get("content") or "").strip()
+                    if s_txt:
+                        messages[0]["content"] = f"{messages[0]['content']}\n\n[PRIOR CONVERSATION SUMMARY]:\n{s_txt[:6000]}"
+                    continue
+                messages.append(dict(sm))
+        else:
+            user_req_tail = user_prompt.rsplit("User Request:\n", 1)[-1].strip() if "User Request:\n" in user_prompt else user_prompt.strip()
+            auto_compact_on_init = bool(getattr(capabilities, "auto_compact_context", True))
+            hist_list = list(history_messages or [])
+            raw_hist = hist_list[-20:] if auto_compact_on_init else hist_list
+            char_cap = 8000 if auto_compact_on_init else 24000
+            for h_idx, h_msg in enumerate(raw_hist):
+                if not isinstance(h_msg, dict):
+                    continue
+                raw_role = str(h_msg.get("role") or "").lower()
+                txt = str(h_msg.get("content") or h_msg.get("text") or "").strip()
+                if not txt:
+                    continue
+                if raw_role == "system":
+                    messages[0]["content"] = f"{messages[0]['content']}\n\n[PRIOR CONVERSATION SUMMARY]:\n{txt[:6000]}"
+                    continue
+                role = "user" if raw_role == "user" else "assistant"
+                if h_idx == len(raw_hist) - 1 and role == "user" and txt == user_req_tail:
+                    continue
+                messages.append({"role": role, "content": txt[:char_cap]})
         messages.append({"role": "user", "content": initial_content})
 
         steps_taken = 0
@@ -667,7 +743,7 @@ class AgentLoop:
             if self.freeze_controller.is_frozen:
                 await self.freeze_controller.wait_if_frozen()
             if self._is_cancelled():
-                return AgentRunResult(ok=False, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, aborted=True)
+                return AgentRunResult(ok=False, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, aborted=True, final_messages=self._sanitize_final_messages(messages[1:]))
 
             steer_msg = self._pop_steering()
             if steer_msg:
@@ -695,11 +771,11 @@ class AgentLoop:
             await self._broadcast_raw({"type": "context_stats", **self._emit_context_stats(messages, steps_taken)})
 
             if self._is_cancelled():
-                return AgentRunResult(ok=False, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, aborted=True)
+                return AgentRunResult(ok=False, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, aborted=True, final_messages=self._sanitize_final_messages(messages[1:]))
 
             if not isinstance(turn_res, dict):
                 err_txt = str(getattr(self.llm, "last_error", "") or "LLM did not return a valid response.")
-                return AgentRunResult(ok=False, final_text=err_txt, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, error=err_txt)
+                return AgentRunResult(ok=False, final_text=err_txt, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, error=err_txt, final_messages=self._sanitize_final_messages(messages[1:]))
 
             thought = str(turn_res.get("thought") or "").strip()
             content = str(turn_res.get("content") or "").strip()
@@ -726,7 +802,7 @@ class AgentLoop:
                     if self._is_cancelled():
                         for rem in tcalls[idx:]:
                             messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(cancelled)"})
-                        return AgentRunResult(ok=False, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, aborted=True)
+                        return AgentRunResult(ok=False, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, aborted=True, final_messages=self._sanitize_final_messages(messages[1:]))
 
                     if parse_err or not raw_name:
                         messages.append({
@@ -825,6 +901,7 @@ class AgentLoop:
                             files_modified=files_modified,
                             tool_history=tool_history,
                             created_plan=plan_state,
+                            final_messages=self._sanitize_final_messages(messages[1:]),
                         )
 
                     # Minimal honest loop protection: 3 consecutive identical failures or 3 identical consecutive reads
@@ -883,6 +960,7 @@ class AgentLoop:
                         files_modified=files_modified,
                         tool_history=tool_history,
                         error=halt_error,
+                        final_messages=self._sanitize_final_messages(messages[1:]),
                     )
 
                 for b64_img in pending_images:
@@ -925,6 +1003,7 @@ class AgentLoop:
                     files_modified=files_modified,
                     tool_history=tool_history,
                     comfy_media=comfy_media,
+                    final_messages=self._sanitize_final_messages(messages[1:]),
                 )
 
             if not empty_nudged_once:
@@ -941,6 +1020,7 @@ class AgentLoop:
                 tool_history=tool_history,
                 error="empty_model_response_after_steps" if tool_history else "empty_model_response",
                 comfy_media=comfy_media,
+                final_messages=self._sanitize_final_messages(messages[1:]),
             )
 
         return AgentRunResult(
@@ -951,4 +1031,5 @@ class AgentLoop:
             tool_history=tool_history,
             error=f"max_steps ({max_steps}) reached",
             comfy_media=comfy_media,
+            final_messages=self._sanitize_final_messages(messages[1:]),
         )

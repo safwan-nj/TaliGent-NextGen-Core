@@ -119,7 +119,9 @@ class BusManager:
                         import inspect
                         sig = inspect.signature(self.goal_handler)
                         params_count = len(sig.parameters)
-                        if params_count >= 3:
+                        if params_count >= 4:
+                            res = self.goal_handler(goal, context, image_data, session_id)
+                        elif params_count >= 3:
                             res = self.goal_handler(goal, context, image_data)
                         elif params_count >= 2 and context is not None:
                             res = self.goal_handler(goal, context)

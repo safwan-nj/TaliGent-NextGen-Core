@@ -1188,11 +1188,11 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
     const cleanText = text.trim();
     const isBusyNow = isGoalInFlightRef.current || agentStatus === 'thinking' || agentStatus === 'executing';
 
-    // Send recent conversational context post-compaction so backend never overwrites compacted summary
+    // Send conversational context post-compaction so backend never overwrites compacted summary
     const recentContext = (messagesRef.current || [])
       .slice(compactedAtMsgCountRef.current || 0)
       .filter(m => !m.scheduled && typeof m.content === 'string' && m.content.trim())
-      .slice(-10)
+      .slice(-80)
       .map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content.trim() }));
 
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {

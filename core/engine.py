@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 import re
@@ -41,6 +42,8 @@ class CoreEngine:
         self.current_goal: Optional[str] = None
         self.goal_queue: List[str] = []
         self.conversation_history: List[Dict[str, str]] = []
+        self.session_messages: List[Dict[str, Any]] = []
+        self.active_session_id: str = ""
         self.last_completed_goal: Optional[str] = None
         self.history: List[str] = []
         self.structured_history: List[Dict[str, Any]] = []
@@ -188,13 +191,24 @@ class CoreEngine:
         goal: str,
         conversation_context: Optional[List[Dict[str, str]]] = None,
         attached_image: Optional[str] = None,
+        session_id: Optional[str] = None,
     ) -> None:
         clean_goal = (goal or "").strip()
         if not clean_goal:
             return
         cur_lang = self._lang(clean_goal)
 
-        if conversation_context is not None:
+        clean_sid = str(session_id or "").strip()
+        if clean_sid:
+            if self.active_session_id and clean_sid != self.active_session_id:
+                self.session_messages = []
+                self._compacted_summary = None
+                self.conversation_history = []
+                if getattr(self.llm, "last_usage", None) is not None:
+                    self.llm.last_usage = {}
+            self.active_session_id = clean_sid
+
+        if conversation_context is not None and not self.session_messages:
             if self._compacted_summary:
                 non_sys = [m for m in conversation_context if m.get("role") != "system"]
                 self.conversation_history = [{"role": "system", "content": self._compacted_summary}] + non_sys[-6:]
@@ -342,6 +356,8 @@ class CoreEngine:
             self._active_step_task.cancel()
         self.goal_queue.clear()
         self.conversation_history = []
+        self.session_messages = []
+        self.active_session_id = ""
         self.history = []
         self.structured_history = []
         self.attached_image_base64 = None
@@ -387,6 +403,14 @@ class CoreEngine:
         last_prompt_tokens = getattr(self.llm, "last_usage", {}).get("prompt_tokens") if getattr(self, "llm", None) else None
         if last_prompt_tokens:
             current_tokens = int(last_prompt_tokens)
+        elif self.session_messages:
+            chars = 0
+            for m in self.session_messages:
+                c = m.get("content")
+                c_len = len(json.dumps(c, ensure_ascii=False)) if isinstance(c, list) else len(str(c or ""))
+                t_len = len(json.dumps(m.get("tool_calls") or [], ensure_ascii=False)) if m.get("tool_calls") else 0
+                chars += c_len + t_len
+            current_tokens = max(120, chars // 4)
         else:
             chars = sum(len(s) for s in self.history) + sum(len(str(m.get("content") or "")) for m in self.conversation_history)
             current_tokens = max(120, chars // 4)
@@ -401,6 +425,38 @@ class CoreEngine:
             "queue_count": len(self.goal_queue),
         }
 
+    @staticmethod
+    def _group_session_messages(msgs: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
+        """Group session messages into atomic turns so assistant(tool_calls) stays paired with tool outputs."""
+        groups: List[List[Dict[str, Any]]] = []
+        idx = 0
+        n = len(msgs)
+        while idx < n:
+            m = msgs[idx]
+            if m.get("role") == "assistant" and isinstance(m.get("tool_calls"), list) and m.get("tool_calls"):
+                end = idx + 1
+                while end < n and msgs[end].get("role") == "tool":
+                    end += 1
+                groups.append(msgs[idx:end])
+                idx = end
+            else:
+                groups.append([m])
+                idx += 1
+        return groups
+
+    @staticmethod
+    def _format_session_msg(m: Dict[str, Any]) -> str:
+        role = str(m.get("role") or "user").lower()
+        content = m.get("content")
+        if isinstance(content, list):
+            content = "\n".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+        if role == "assistant" and m.get("tool_calls"):
+            calls = ", ".join(tc.get("function", {}).get("name", "tool") for tc in m["tool_calls"] if isinstance(tc, dict))
+            return f"[ASSISTANT CALLED]: {calls} | {str(content or '')[:400]}"
+        if role == "tool":
+            return f"[TOOL {m.get('name', 'tool')}]: {str(content or '')[:900]}"
+        return f"[{role.upper()}]: {str(content or '')[:1800]}"
+
     async def manual_compact_context(
         self,
         preserve_last_steps: int = 3,
@@ -413,23 +469,39 @@ class CoreEngine:
         compacted = False
         lang = self._lang()
         status_msg = t_msg("compact_already_light", lang)
+        call_id = f"compact_manual_{int(time.time() * 1000)}"
         try:
-            if conversation_context and len(self.conversation_history) <= 2:
+            if conversation_context and len(self.conversation_history) <= 2 and not self.session_messages:
                 self.conversation_history = list(conversation_context)
             stats_before = self.get_context_stats()
             before_tokens = int(stats_before.get("current_tokens", 0) or 0)
-            if len(self.conversation_history) > 2 or self.history:
+            has_content = bool(len(self.session_messages) > 2 or len(self.conversation_history) > 2 or self.history)
+            if has_content:
+                await self._broadcast_raw({
+                    "type": "tool_call",
+                    "call_id": call_id,
+                    "name": "compact_context",
+                    "args": {"mode": "manual", "preserve_last_steps": preserve_last_steps},
+                })
                 await self._broadcast_raw({"type": "compact_status", "active": True, "message": t_msg("compact_running", lang)})
                 keep_tail = max(2, min(6, int(preserve_last_steps) + 1))
                 conv_tail = [
                     {"role": m.get("role", "user"), "content": str(m.get("content") or m.get("text") or "")[:3000]}
                     for m in self.conversation_history[-keep_tail:]
                 ]
-                older_msgs = self.conversation_history[:-keep_tail] if len(self.conversation_history) > keep_tail else []
-                raw_lines = [
-                    f"[{m.get('role', 'user')}]: {str(m.get('content') or m.get('text') or '')[:1800]}"
-                    for m in older_msgs
-                ] + [str(h) for h in self.history[-20:]]
+                preserved_session_tail: List[Dict[str, Any]] = []
+                if self.session_messages:
+                    groups = self._group_session_messages(self.session_messages)
+                    keep_groups = min(keep_tail, max(1, len(groups) - 1)) if len(groups) > 1 else len(groups)
+                    older_groups = groups[:-keep_groups] if keep_groups < len(groups) else []
+                    preserved_session_tail = [dict(m) for grp in groups[-keep_groups:] for m in grp]
+                    raw_lines = [self._format_session_msg(m) for grp in older_groups for m in grp]
+                else:
+                    older_msgs = self.conversation_history[:-keep_tail] if len(self.conversation_history) > keep_tail else []
+                    raw_lines = [
+                        f"[{m.get('role', 'user')}]: {str(m.get('content') or m.get('text') or '')[:1800]}"
+                        for m in older_msgs
+                    ] + [str(h) for h in self.history[-20:]]
 
                 # Include active TaskStore objective & stages so compaction NEVER causes task amnesia
                 ws_root = capabilities.workspace_root
@@ -467,6 +539,8 @@ class CoreEngine:
                 if summary_text:
                     tagged_summary = f"[COMPACTED CONVERSATION MEMORY]\n{summary_text}"
                     self._compacted_summary = tagged_summary
+                    if self.session_messages:
+                        self.session_messages = [{"role": "system", "content": tagged_summary}] + preserved_session_tail
                     self.conversation_history = [{"role": "system", "content": tagged_summary}] + conv_tail
                     self.history = [tagged_summary]
                     if getattr(self.llm, "last_usage", None) is not None:
@@ -474,9 +548,23 @@ class CoreEngine:
                     after_tokens = int(self.get_context_stats().get("current_tokens", 0) or 0)
                     compacted = True
                     status_msg = t_msg("compact_done", lang, before=before_tokens, after=after_tokens)
+                await self._broadcast_raw({
+                    "type": "tool_result",
+                    "call_id": call_id,
+                    "name": "compact_context",
+                    "ok": True,
+                    "output": status_msg,
+                })
         except Exception as e:
             ok = False
             status_msg = t_msg("compact_failed", lang, error=e)
+            await self._broadcast_raw({
+                "type": "tool_result",
+                "call_id": call_id,
+                "name": "compact_context",
+                "ok": False,
+                "output": status_msg,
+            })
         finally:
             self._is_compacting = False
             busy = bool(self.current_goal and self.state in (EngineState.THINKING, EngineState.EXECUTING))
@@ -550,7 +638,12 @@ class CoreEngine:
             try:
                 await self._set_state(EngineState.THINKING)
                 self._active_step_task = asyncio.create_task(
-                    self.orchestrator.handle_goal(goal_text, list(self.conversation_history), attached_image=img_b64)
+                    self.orchestrator.handle_goal(
+                        goal_text,
+                        list(self.conversation_history),
+                        attached_image=img_b64,
+                        session_messages=list(self.session_messages),
+                    )
                 )
                 res = await self._active_step_task
             except asyncio.CancelledError:
@@ -596,11 +689,14 @@ class CoreEngine:
                 tokens=tokens,
             ))
 
+            if getattr(res, "final_messages", None):
+                self.session_messages = list(res.final_messages)
             self.last_completed_goal = goal_text
             self.conversation_history.append({"role": "user", "content": goal_text})
             self.conversation_history.append({"role": "assistant", "content": reply_text})
-            if len(self.conversation_history) > 20:
-                self.conversation_history = self.conversation_history[-20:]
+            hist_cap = 20 if self.is_auto_compact_enabled() else 120
+            if len(self.conversation_history) > hist_cap:
+                self.conversation_history = self.conversation_history[-hist_cap:]
 
             self.current_goal = None
             if self.goal_queue:

@@ -494,6 +494,7 @@ class TaskOrchestrator:
         goal: str,
         conversation_history: Optional[List[Dict[str, str]]] = None,
         attached_image: Optional[str] = None,
+        session_messages: Optional[List[Dict[str, Any]]] = None,
     ) -> AgentRunResult:
         clean_goal = (goal or "").strip()
         low = clean_goal.lower().strip("!.? \t\u061f\u060c")
@@ -591,6 +592,7 @@ class TaskOrchestrator:
             vision_provider=self.vision,
             lang=lang,
             history_messages=conversation_history,
+            session_messages=session_messages,
         )
 
         if direct_res.comfy_media and "/view?" not in (direct_res.final_text or ""):
