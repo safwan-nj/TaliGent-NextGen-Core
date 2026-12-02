@@ -471,22 +471,56 @@ def main():
         v_exe = voices_py if voices_py.exists() else target_py
         if v_exe.exists():
             print(f"\n{tr['installing_voice_pkgs']}")
+
+            def _has_nvidia_gpu() -> bool:
+                try:
+                    kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if sys.platform == "win32" else {}
+                    p_gpu = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=5, **kw)
+                    return p_gpu.returncode == 0 and "GPU" in (p_gpu.stdout or "")
+                except Exception:
+                    return False
+
             v_check = (
-                "missing=[];\n"
+                "missing=[]; cpu_only=False;\n"
                 "for m,p in [('torch','torch'),('soundfile','soundfile'),('TTS','TTS'),('transformers','transformers==4.46.3'),('tokenizers','tokenizers==0.20.3')]:\n"
-                " try: __import__(m)\n"
+                " try:\n"
+                "  mod=__import__(m)\n"
+                "  if m=='torch' and getattr(getattr(mod,'version',None),'cuda',None) is None: cpu_only=True\n"
                 " except Exception: missing.append(p)\n"
-                "print(','.join(missing))"
+                "print(','.join(missing) + ('|TORCH_CPU_ONLY' if cpu_only else ''))"
             )
             res_v = subprocess.run([str(v_exe), "-c", v_check], capture_output=True, text=True)
-            missing_v = [x for x in (res_v.stdout or "").strip().split(",") if x]
+            raw_v = (res_v.stdout or "").strip()
+            torch_cpu_only = "|TORCH_CPU_ONLY" in raw_v
+            missing_part = raw_v.split("|", 1)[0]
+            missing_v = [x for x in missing_part.split(",") if x]
+
+            cuda_ok = True
+            if _has_nvidia_gpu() and ("torch" in missing_v or torch_cpu_only):
+                print("  [*] NVIDIA GPU detected — installing CUDA-enabled PyTorch (cu124) for XTTS...")
+                cuda_cmd = [
+                    str(v_exe), "-m", "pip", "install", "--upgrade",
+                    "torch", "torchaudio",
+                    "--index-url", "https://download.pytorch.org/whl/cu124",
+                    "--no-warn-script-location",
+                ]
+                res_cuda = subprocess.run(cuda_cmd, capture_output=True, text=True)
+                if res_cuda.returncode == 0:
+                    missing_v = [x for x in missing_v if x != "torch"]
+                    print("  [✓] CUDA PyTorch (cu124) installed inside voices_env.")
+                else:
+                    cuda_ok = False
+                    print(f"  [!] CUDA PyTorch install fell back to standard PyPI ({res_cuda.stderr[:160]})")
+
             if missing_v:
                 install_cmd = [str(v_exe), "-m", "pip", "install", *missing_v, "--no-warn-script-location"]
                 res = subprocess.run(install_cmd, capture_output=True, text=True)
-                if res.returncode == 0:
+                if res.returncode == 0 and cuda_ok:
                     print(tr["voice_pkgs_done"])
-                else:
+                elif res.returncode != 0:
                     print(f"  [!] Note: Neural library setup finished with notice: {res.stderr[:200]}")
+                else:
+                    print(tr["voice_pkgs_done"])
             else:
                 print(tr["voice_pkgs_done"])
 

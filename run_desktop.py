@@ -297,14 +297,26 @@ def check_and_prompt_dependencies(lang: str = "en"):
     if not os.path.exists(voices_py):
         voices_py = os.path.join(voices_env_dir, "Scripts", "python.exe")
 
+    def _has_nvidia_gpu() -> bool:
+        try:
+            kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if sys.platform == "win32" else {}
+            p_gpu = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=5, **kw)
+            return p_gpu.returncode == 0 and "GPU" in (p_gpu.stdout or "")
+        except Exception:
+            return False
+
     missing_voice_pkgs = []
+    needs_cuda_torch = False
     voices_env_vars = None
     if feature_manager.is_enabled("voice_cloning_xtts") and os.path.exists(voices_py):
         voices_env_vars = build_isolated_subprocess_env(Path(voices_py))
         v_map = {"torch": "torch", "soundfile": "soundfile", "TTS": "TTS", "transformers": "transformers==4.46.3"}
-        v_code = "missing = [];\n" + "\n".join(
-            [f"try:\n import {mod}\nexcept Exception:\n missing.append('{pkg}')" for mod, pkg in v_map.items()]
-        ) + "\nprint(','.join(missing))"
+        v_code = "missing = []; cpu_only = False;\n" + "\n".join(
+            [
+                f"try:\n _m = __import__('{mod}')\n if '{mod}' == 'torch' and getattr(getattr(_m, 'version', None), 'cuda', None) is None: cpu_only = True\nexcept Exception:\n missing.append('{pkg}')"
+                for mod, pkg in v_map.items()
+            ]
+        ) + "\nprint(','.join(missing) + ('|TORCH_CPU_ONLY' if cpu_only else ''))"
         try:
             res_v = subprocess.run(
                 [voices_py, "-c", v_code],
@@ -314,8 +326,14 @@ def check_and_prompt_dependencies(lang: str = "en"):
                 cwd=voices_env_dir,
             )
             out_v = (res_v.stdout or "").strip()
-            if out_v:
-                missing_voice_pkgs = [x for x in out_v.split(",") if x]
+            cpu_only_flag = "|TORCH_CPU_ONLY" in out_v
+            missing_part = out_v.split("|", 1)[0]
+            if missing_part:
+                missing_voice_pkgs = [x for x in missing_part.split(",") if x]
+            if _has_nvidia_gpu() and ("torch" in missing_voice_pkgs or cpu_only_flag):
+                needs_cuda_torch = True
+                missing_voice_pkgs = [x for x in missing_voice_pkgs if x != "torch"]
+                missing_voice_pkgs.append("torch (CUDA cu124)")
         except Exception:
             pass
 
@@ -366,12 +384,27 @@ def check_and_prompt_dependencies(lang: str = "en"):
             npm_cmd = "npm.cmd" if sys.platform == "win32" else "npm"
             subprocess.run([npm_cmd, "install"], cwd=wa_bridge_dir, shell=True)
         if missing_voice_pkgs and os.path.exists(voices_py):
-            print(f"[*] Installing voice cloning packages in voices_env: {', '.join(missing_voice_pkgs)}...")
-            subprocess.run(
-                [voices_py, "-m", "pip", "install", *missing_voice_pkgs, "--no-warn-script-location"],
-                env=voices_env_vars,
-                cwd=voices_env_dir,
-            )
+            pypi_voice_pkgs = [p for p in missing_voice_pkgs if p not in ("torch", "torch (CUDA cu124)")]
+            if pypi_voice_pkgs:
+                print(f"[*] Installing voice cloning packages in voices_env: {', '.join(pypi_voice_pkgs)}...")
+                subprocess.run(
+                    [voices_py, "-m", "pip", "install", *pypi_voice_pkgs, "--no-warn-script-location"],
+                    env=voices_env_vars,
+                    cwd=voices_env_dir,
+                )
+            if needs_cuda_torch:
+                print("[*] Installing CUDA PyTorch (cu124) into voices_env for NVIDIA GPU acceleration...")
+                res_cuda = subprocess.run(
+                    [voices_py, "-m", "pip", "install", "--upgrade", "torch", "torchaudio", "--index-url", "https://download.pytorch.org/whl/cu124", "--no-warn-script-location"],
+                    env=voices_env_vars,
+                    cwd=voices_env_dir,
+                )
+                if res_cuda.returncode != 0:
+                    subprocess.run(
+                        [voices_py, "-m", "pip", "install", "torch", "--no-warn-script-location"],
+                        env=voices_env_vars,
+                        cwd=voices_env_dir,
+                    )
         print("[✓] Dependency installation finished.\n")
 
 

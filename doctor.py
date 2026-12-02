@@ -282,6 +282,37 @@ def main():
                     print(tr["xtts_ready"])
                     repaired_items += 1
 
+        voices_py = app_dir / "data" / "voices_env" / "Scripts" / "python.exe"
+        if not voices_py.exists():
+            voices_py = app_dir / "data" / "voices_env" / "python.exe"
+        if voices_py.exists():
+            try:
+                kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if sys.platform == "win32" else {}
+                p_gpu = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=5, **kw)
+                has_nvidia = (p_gpu.returncode == 0 and "GPU" in (p_gpu.stdout or ""))
+            except Exception:
+                has_nvidia = False
+            if has_nvidia:
+                res_tc = subprocess.run(
+                    [str(voices_py), "-c", "import torch; print('OK' if getattr(getattr(torch,'version',None),'cuda',None) else 'CPU_ONLY')"],
+                    capture_output=True,
+                    text=True,
+                )
+                if "CPU_ONLY" in (res_tc.stdout or ""):
+                    print("  [!] NVIDIA GPU detected, but voices_env PyTorch is CPU-only (slow XTTS cloning).")
+                    ans_cuda = input("  [?] Upgrade voices_env PyTorch to CUDA (cu124) now? [Y/n]: ").strip().lower()
+                    if ans_cuda not in ("n", "no", "nein", "لا"):
+                        print("  [*] Upgrading voices_env PyTorch to CUDA (cu124)...")
+                        res_up = subprocess.run([
+                            str(voices_py), "-m", "pip", "install", "--upgrade",
+                            "torch", "torchaudio",
+                            "--index-url", "https://download.pytorch.org/whl/cu124",
+                            "--no-warn-script-location",
+                        ])
+                        if res_up.returncode == 0:
+                            print("  [✓] voices_env upgraded to CUDA PyTorch.")
+                            repaired_items += 1
+
     # 4. Check WhatsApp Connector & Bridge Integrity
     print(tr["checking_whatsapp"])
     wa_bridge_mjs = app_dir / "connectors" / "whatsapp" / "bridge" / "bridge.mjs"
