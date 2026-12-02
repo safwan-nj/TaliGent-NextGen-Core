@@ -84,8 +84,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "edge_pitch": 0,
     "clone_sample": "default_arabic.wav",
     "clone_lang": "ar",
-    "clone_temperature": 0.30,
-    "clone_speed": 1.15,
+    "clone_temperature": 0.62,
+    "clone_speed": 0.95,
     "clone_device": "auto",
 }
 
@@ -664,12 +664,24 @@ def synthesize_clone(
     speed: float,
     out_path: Path,
     device: str = "auto",
-) -> str:
+    segments: Optional[List[Any]] = None,
+) -> Dict[str, Any]:
     from core.features import feature_manager
     voice_pro = feature_manager.get_provider("voice_pro")
     if not voice_pro or not feature_manager.is_enabled("voice_cloning_xtts"):
         raise RuntimeError("ميزة الاستنساخ الصوتي المحلي (XTTS-v2) متاحة في نسخة TaliGent Pro. يمكنك استخدام محرك Edge TTS العصبي المجاني فوراً.")
-    return voice_pro.synthesize_clone_wav_sync(
+    if hasattr(voice_pro, "synthesize_clone_wav_detailed"):
+        return voice_pro.synthesize_clone_wav_detailed(
+            text=text,
+            sample_filename=sample_filename,
+            lang=lang,
+            temperature=temperature,
+            speed=speed,
+            out_path=out_path,
+            device=device,
+            segments=segments,
+        )
+    dev = voice_pro.synthesize_clone_wav_sync(
         text=text,
         sample_filename=sample_filename,
         lang=lang,
@@ -678,6 +690,7 @@ def synthesize_clone(
         out_path=out_path,
         device=device,
     )
+    return {"device": dev, "audio_duration_sec": None, "segment_timings": []}
 
 
 def get_or_create_edge_preview(voice_id: str) -> Path:
@@ -701,10 +714,19 @@ def get_or_create_edge_preview(voice_id: str) -> Path:
 def run_synthesis(body: Dict[str, Any]) -> Dict[str, Any]:
     """Shared synthesis + history persistence handler for HTTP /api/synthesize and MCP stdio server."""
     ensure_dirs()
+    raw_segments = body.get("segments")
+    segments: Optional[List[Any]] = raw_segments if isinstance(raw_segments, list) and raw_segments else None
     text = str(body.get("text") or "").strip()
+    if not text and segments:
+        seg_texts = [
+            str(s.get("text") if isinstance(s, dict) else s).strip()
+            for s in segments
+            if (isinstance(s, dict) and s.get("text")) or isinstance(s, str)
+        ]
+        text = "\n".join(t for t in seg_texts if t)
     engine = str(body.get("engine") or "edge").strip().lower()
     if not text:
-        raise ValueError("Text cannot be empty.")
+        raise ValueError("Provide either 'text' or non-empty 'segments'.")
 
     st = load_settings()
     clip_id = f"clip_{int(time.time())}_{uuid.uuid4().hex[:6]}"
@@ -712,6 +734,8 @@ def run_synthesis(body: Dict[str, Any]) -> Dict[str, Any]:
     filename = f"{clip_id}{ext}"
     out_path = OUTPUTS_DIR / filename
     t0 = time.monotonic()
+    audio_duration_sec: Optional[float] = None
+    segment_timings: List[Dict[str, Any]] = []
 
     try:
         if engine == "edge":
@@ -764,10 +788,13 @@ def run_synthesis(body: Dict[str, Any]) -> Dict[str, Any]:
         elif engine == "clone":
             sample_name = str(body.get("voice") or st.get("clone_sample") or "default_arabic.wav").strip()
             lang = str(body.get("lang") or st.get("clone_lang") or "ar").strip()
-            temp = float(body.get("temperature", st.get("clone_temperature", 0.3)))
-            speed = float(body.get("speed", st.get("clone_speed", 1.15)))
+            temp = float(body.get("temperature", st.get("clone_temperature", 0.62)))
+            speed = float(body.get("speed", st.get("clone_speed", 0.95)))
             req_device = str(body.get("device") or st.get("clone_device") or "auto").strip().lower()
-            actual_device = synthesize_clone(text, sample_name, lang, temp, speed, out_path, device=req_device)
+            clone_res = synthesize_clone(text, sample_name, lang, temp, speed, out_path, device=req_device, segments=segments)
+            actual_device = str(clone_res.get("device") or "cpu")
+            audio_duration_sec = clone_res.get("audio_duration_sec")
+            segment_timings = list(clone_res.get("segment_timings") or [])
             voice_id = sample_name
             voice_label = str(body.get("voice_label") or sample_name)
             params_used = {"lang": lang, "temperature": temp, "speed": speed, "device": actual_device}
@@ -807,6 +834,10 @@ def run_synthesis(body: Dict[str, Any]) -> Dict[str, Any]:
     }
     if copied_out:
         item["output_path"] = copied_out
+    if audio_duration_sec is not None:
+        item["audio_duration_sec"] = audio_duration_sec
+    if segment_timings:
+        item["segment_timings"] = segment_timings
     hist = load_history()
     hist.insert(0, item)
     save_history(hist)

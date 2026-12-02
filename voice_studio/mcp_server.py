@@ -36,7 +36,23 @@ TOOLS: List[Dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "text": {"type": "string", "description": "Spoken script text to synthesize."},
+                "text": {"type": "string", "description": "Spoken script text to synthesize (or omit when passing 'segments')."},
+                "segments": {
+                    "type": "array",
+                    "description": (
+                        "Optional ordered list of scene/script segments [{id, text, lang}] (or strings). "
+                        "Generates all scenes in ONE model load and returns exact start_sec/end_sec/duration_sec timestamps per segment for video sync!"
+                    ),
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": {"type": "string"},
+                            "text": {"type": "string"},
+                            "lang": {"type": "string"},
+                        },
+                        "required": ["text"],
+                    },
+                },
                 "engine": {
                     "type": "string",
                     "enum": ["edge", "elevenlabs", "clone"],
@@ -44,7 +60,7 @@ TOOLS: List[Dict[str, Any]] = [
                 },
                 "voice": {
                     "type": "string",
-                    "description": "Voice ID (e.g. 'ar-EG-SalmaNeural' or ElevenLabs voice_id) or clone .wav filename.",
+                    "description": "Voice ID (Edge/ElevenLabs), clone sample filename, or full absolute path to a .wav speaker reference file.",
                 },
                 "lang": {"type": "string", "description": "Language code for voice cloning (ar, en, de, fr, es, tr)."},
                 "rate": {"type": "integer", "description": "Edge TTS speed percentage (-50 to +100)."},
@@ -61,7 +77,6 @@ TOOLS: List[Dict[str, Any]] = [
                     "description": "Optional destination file path where the synthesized audio will also be copied.",
                 },
             },
-            "required": ["text"],
         },
     },
     {
@@ -142,6 +157,8 @@ def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
                 "voice": item["voice_id"],
                 "size_bytes": item["size_bytes"],
                 "duration_ms": item["duration_ms"],
+                "audio_duration_sec": item.get("audio_duration_sec"),
+                "segment_timings": item.get("segment_timings"),
                 "device_used": (item.get("params") or {}).get("device"),
             })
 

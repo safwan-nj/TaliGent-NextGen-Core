@@ -2519,12 +2519,14 @@ class ToolRegistry:
         speed: Optional[float] = None,
         temperature: Optional[float] = None,
         device: str = "auto",
+        segments: Optional[List[Any]] = None,
         **kwargs: Any,
     ) -> Dict[str, Any]:
         """Synthesize speech via Edge TTS, ElevenLabs, or Local XTTS Voice Cloning using Voice Studio MCP / direct fallback."""
         clean_text = str(text or "").strip()
-        if not clean_text:
-            return {"ok": False, "error": "TTS text cannot be empty."}
+        seg_list = segments if isinstance(segments, list) and segments else None
+        if not clean_text and not seg_list:
+            return {"ok": False, "error": "Provide either 'text' or 'segments' for TTS."}
         raw_mode = str(mode or kwargs.get("engine") or "edge").strip().lower()
         if raw_mode in ("clone", "xtts", "xtts_v2", "voice_clone", "local_clone"):
             engine = "clone"
@@ -2545,6 +2547,8 @@ class ToolRegistry:
             "lang": str(lang or "ar").strip() or "ar",
             "device": str(device or "auto").strip() or "auto",
         }
+        if seg_list:
+            payload["segments"] = seg_list
         if voice:
             payload["voice"] = str(voice).strip()
         if out_p:
@@ -2555,7 +2559,7 @@ class ToolRegistry:
             payload["temperature"] = float(temperature)
 
         from core.mcp_client import mcp_client_manager
-        res = await asyncio.to_thread(mcp_client_manager.call_tool, "voice_studio", "synthesize_speech", payload, 600.0)
+        res = await asyncio.to_thread(mcp_client_manager.call_tool, "voice_studio", "synthesize_speech", payload, 1800.0)
         if res.get("ok"):
             return res
 
@@ -2831,6 +2835,7 @@ class ToolRegistry:
         if allow_tts:
             _add(s("tts_studio_tool", "Synthesize speech via Edge TTS, ElevenLabs, or local XTTS v2 voice cloning (mode='clone'|'edge'|'elevenlabs').", {
                 "text": {"type": "string"},
+                "segments": {"type": "array", "items": {"type": "object"}, "description": "Optional multi-scene segments [{id, text, lang}] returning exact per-segment timestamps."},
                 "output_path": {"type": "string"},
                 "mode": {"type": "string", "enum": ["edge", "elevenlabs", "clone"]},
                 "voice": {"type": "string", "description": "Voice ID or clone sample filename (e.g. 'default_arabic.wav')."},
@@ -2838,7 +2843,7 @@ class ToolRegistry:
                 "speed": {"type": "number"},
                 "temperature": {"type": "number"},
                 "device": {"type": "string", "enum": ["auto", "cuda", "cpu"]},
-            }, ["text"]))
+            }))
 
         if mode != "planner":
             _add(s("mcp_call", "List, refresh, or call any active MCP server tool (including built-in voice_studio MCP).", {

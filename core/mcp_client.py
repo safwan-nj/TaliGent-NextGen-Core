@@ -411,7 +411,7 @@ class MCPClientManager:
         server_name: str,
         tool_name: str,
         arguments: Optional[Dict[str, Any]] = None,
-        timeout: float = 300.0,
+        timeout: float = 1800.0,
     ) -> Dict[str, Any]:
         self.ensure_loaded()
         srv = str(server_name or "").strip()
@@ -456,7 +456,7 @@ class MCPClientManager:
         self,
         name: str,
         arguments: Optional[Dict[str, Any]] = None,
-        timeout: float = 300.0,
+        timeout: float = 1800.0,
     ) -> Optional[Dict[str, Any]]:
         pair = self.resolve_tool(name)
         if not pair:
