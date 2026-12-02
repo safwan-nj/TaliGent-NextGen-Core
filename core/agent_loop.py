@@ -896,6 +896,15 @@ class AgentLoop:
                     if ok_flag and (t_name in self._MUTATING_TOOLS or t_name == "run_command"):
                         read_counts.clear()
 
+                    if ok_flag and t_name in ("taligent_self_control", "mcp_call"):
+                        try:
+                            from core.mcp_client import mcp_client_manager
+                            non_mcp = [sch for sch in tools_schema if not str((sch.get("function") or {}).get("name") or "").startswith("mcp__")]
+                            fresh_mcp = mcp_client_manager.get_openai_tool_schemas(disabled=getattr(self.tools, "disabled_tools", set()))
+                            tools_schema[:] = non_mcp + fresh_mcp
+                        except Exception:
+                            pass
+
                     if ok_flag and t_name in ("comfyui", "comfyui_control", "comfyui_studio_run") and "/view?" in result_text:
                         pm = re.search(r"\[USED_PROMPT\][\s\S]*?\[/USED_PROMPT\]", result_text)
                         mlines = [ln.strip() for ln in result_text.splitlines() if re.search(r"(!\[[^\]]*\]\(https?://[^)]+\)|\[[^\]]+\]\(file:///[^)]+\))", ln)]

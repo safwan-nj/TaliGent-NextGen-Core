@@ -1,5 +1,6 @@
 import sys
 import os
+import time
 import json
 import subprocess
 import asyncio
@@ -141,6 +142,10 @@ class ToolRegistry:
         # 14. Self-Knowledge & Live Self-Configuration Control
         self.register("taligent_self_control", self._taligent_self_control_handler)
 
+        # 15. Live MCP Client Runtime & Voice Studio TTS / Cloning
+        self.register("mcp_call", self._mcp_call_handler)
+        self.register("tts_studio_tool", self._tts_studio_tool_handler)
+
     def register(self, name: str, func: Callable):
         self.tools[name] = func
         logger.info(f"Registered tool: {name}")
@@ -148,7 +153,23 @@ class ToolRegistry:
     async def execute(self, tool_call: Any) -> Dict[str, Any]:
         name = tool_call.name
         args = tool_call.args if isinstance(tool_call.args, dict) else {}
-        
+
+        # Dispatch dynamically loaded MCP tools (prefixed mcp__<server>__<tool> or unambiguous bare MCP tool names)
+        if name not in self.tools:
+            try:
+                from core.mcp_client import mcp_client_manager
+                if mcp_client_manager.has_tool(name):
+                    if name in getattr(self, "disabled_tools", set()):
+                        return {"ok": False, "error": f"الأداة '{name}' معطلة حالياً من قبل المستخدم في إعدادات الأدوات.", "duration_ms": 0.0}
+                    if self.freeze.is_frozen:
+                        return {"ok": False, "error": "Agent is frozen by user", "duration_ms": 0.0}
+                    mcp_res = await asyncio.to_thread(mcp_client_manager.call_prefixed_tool, name, args)
+                    if isinstance(mcp_res, dict):
+                        return {"ok": True, **mcp_res, "duration_ms": 0.0}
+            except Exception as exc:
+                logger.error(f"MCP tool execution error for {name}: {exc}")
+                return {"ok": False, "error": str(exc), "duration_ms": 0.0}
+
         if name not in self.tools:
             import difflib as _difflib
             close = _difflib.get_close_matches(name, list(self.tools.keys()), n=1, cutoff=0.72)
@@ -1557,6 +1578,7 @@ class ToolRegistry:
                 "timed_out": True
             }
         except Exception as e:
+            self._terminate_proc_tree(proc)
             return {"ok": False, "error": str(e), "output": f"Execution error: {e}", "exit_code": -1, "timed_out": False}
 
     @staticmethod
@@ -2345,10 +2367,14 @@ class ToolRegistry:
             return {"ok": True, "output": f"Opened UI panel '{p_name}'."}
 
         if act == "list_mcp_servers":
+            from core.mcp_client import mcp_client_manager
             cfg = integrations_manager.load_config()
-            return {"ok": True, "output": json.dumps(cfg.get("mcp", {}), ensure_ascii=False, indent=2)}
+            payload = dict(cfg.get("mcp", {}))
+            payload["active_loaded_tools"] = await asyncio.to_thread(mcp_client_manager.get_loaded_summary)
+            return {"ok": True, "output": json.dumps(payload, ensure_ascii=False, indent=2)}
 
         if act == "add_mcp_server":
+            from core.mcp_client import mcp_client_manager
             srv_name = str(name or "").strip()
             if not srv_name:
                 return {"ok": False, "error": "Missing required MCP server 'name'."}
@@ -2369,15 +2395,24 @@ class ToolRegistry:
             mcp_cfg["enabled"] = True
             mcp_cfg["servers"] = servers
             saved = integrations_manager.save_config(cfg)
+            await asyncio.to_thread(mcp_client_manager.refresh_servers, True)
+            loaded_summary = await asyncio.to_thread(mcp_client_manager.get_loaded_summary)
             await _bcast({
                 "type": "integrations_config_saved",
                 "status": "ok",
                 "config": saved,
                 "comfyui_output_dir_resolved": str(integrations_manager.get_comfyui_output_dir()),
             })
-            return {"ok": True, "output": f"MCP server '{srv_name}' saved and enabled:\n{json.dumps(entry, ensure_ascii=False, indent=2)}"}
+            return {
+                "ok": True,
+                "output": (
+                    f"MCP server '{srv_name}' saved and enabled:\n{json.dumps(entry, ensure_ascii=False, indent=2)}\n\n"
+                    f"Live MCP tools now active in this session (no restart needed):\n{json.dumps(loaded_summary, ensure_ascii=False, indent=2)}"
+                ),
+            }
 
         if act == "remove_mcp_server":
+            from core.mcp_client import mcp_client_manager
             srv_name = str(name or "").strip()
             if not srv_name:
                 return {"ok": False, "error": "Missing MCP server 'name' to remove."}
@@ -2388,13 +2423,14 @@ class ToolRegistry:
             if len(mcp_cfg["servers"]) == before:
                 return {"ok": False, "error": f"MCP server '{srv_name}' not found."}
             saved = integrations_manager.save_config(cfg)
+            await asyncio.to_thread(mcp_client_manager.refresh_servers, True)
             await _bcast({
                 "type": "integrations_config_saved",
                 "status": "ok",
                 "config": saved,
                 "comfyui_output_dir_resolved": str(integrations_manager.get_comfyui_output_dir()),
             })
-            return {"ok": True, "output": f"Removed MCP server '{srv_name}'."}
+            return {"ok": True, "output": f"Removed MCP server '{srv_name}' and refreshed live MCP tools."}
 
         if act == "configure_comfyui":
             cfg = integrations_manager.load_config()
@@ -2434,6 +2470,113 @@ class ToolRegistry:
             return {"ok": True, "output": f"Security scopes updated:\n{json.dumps(scopes_out, ensure_ascii=False, indent=2)}"}
 
         return {"ok": False, "error": f"Unknown taligent_self_control action: '{act}'."}
+
+    async def _mcp_call_handler(
+        self,
+        action: str = "list_tools",
+        server: str = "",
+        tool: str = "",
+        arguments: Optional[Dict[str, Any]] = None,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        """Connect to active MCP servers (including built-in Voice Studio), refresh tool lists, or call any MCP tool."""
+        from core.mcp_client import mcp_client_manager
+        act = str(action or "list_tools").strip().lower()
+        if act == "refresh":
+            srv_map = await asyncio.to_thread(mcp_client_manager.refresh_servers, True)
+            summary = {k: [t.get("name") for t in v] for k, v in srv_map.items()}
+            return {"ok": True, "output": json.dumps({"refreshed_servers": summary}, ensure_ascii=False, indent=2)}
+        if act in ("list", "list_tools"):
+            summary = await asyncio.to_thread(mcp_client_manager.get_loaded_summary)
+            schemas = await asyncio.to_thread(mcp_client_manager.get_openai_tool_schemas, getattr(self, "disabled_tools", set()))
+            return {
+                "ok": True,
+                "output": json.dumps({
+                    "servers": summary,
+                    "schemas": [sch.get("function", {}) for sch in schemas],
+                }, ensure_ascii=False, indent=2),
+            }
+        if act in ("call", "call_tool"):
+            srv = str(server or "").strip()
+            tname = str(tool or "").strip()
+            call_args = arguments if isinstance(arguments, dict) else (kwargs.get("args") if isinstance(kwargs.get("args"), dict) else {})
+            if tname and not srv:
+                res = await asyncio.to_thread(mcp_client_manager.call_prefixed_tool, tname, call_args)
+                if res is not None:
+                    return res
+            if not srv or not tname:
+                return {"ok": False, "error": "Provide both 'server' and 'tool' (or prefixed 'mcp__server__tool') for action='call_tool'."}
+            return await asyncio.to_thread(mcp_client_manager.call_tool, srv, tname, call_args)
+        return {"ok": False, "error": f"Unsupported mcp_call action '{act}'. Use list_tools, refresh, or call_tool."}
+
+    async def _tts_studio_tool_handler(
+        self,
+        text: str = "",
+        mode: str = "edge",
+        voice: str = "",
+        lang: str = "ar",
+        output_path: str = "",
+        speed: Optional[float] = None,
+        temperature: Optional[float] = None,
+        device: str = "auto",
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        """Synthesize speech via Edge TTS, ElevenLabs, or Local XTTS Voice Cloning using Voice Studio MCP / direct fallback."""
+        clean_text = str(text or "").strip()
+        if not clean_text:
+            return {"ok": False, "error": "TTS text cannot be empty."}
+        raw_mode = str(mode or kwargs.get("engine") or "edge").strip().lower()
+        if raw_mode in ("clone", "xtts", "xtts_v2", "voice_clone", "local_clone"):
+            engine = "clone"
+        elif raw_mode in ("eleven", "elevenlabs"):
+            engine = "elevenlabs"
+        else:
+            engine = "edge"
+
+        out_p = str(output_path or "").strip()
+        if out_p and not os.path.isabs(out_p):
+            from core.capabilities import capabilities as _caps
+            if _caps.workspace_root:
+                out_p = os.path.normpath(os.path.join(_caps.workspace_root, out_p))
+
+        payload: Dict[str, Any] = {
+            "text": clean_text,
+            "engine": engine,
+            "lang": str(lang or "ar").strip() or "ar",
+            "device": str(device or "auto").strip() or "auto",
+        }
+        if voice:
+            payload["voice"] = str(voice).strip()
+        if out_p:
+            payload["output_path"] = out_p
+        if speed is not None:
+            payload["speed"] = float(speed)
+        if temperature is not None:
+            payload["temperature"] = float(temperature)
+
+        from core.mcp_client import mcp_client_manager
+        res = await asyncio.to_thread(mcp_client_manager.call_tool, "voice_studio", "synthesize_speech", payload, 600.0)
+        if res.get("ok"):
+            return res
+
+        # Direct in-process fallback via voice_studio.server if MCP stdio failed
+        try:
+            def _direct_run() -> Dict[str, Any]:
+                from voice_studio.server import ensure_dirs, run_synthesis
+                ensure_dirs()
+                item = run_synthesis(payload)
+                return {
+                    "ok": True,
+                    "audio_path": item.get("output_path") or item.get("audio_path"),
+                    "engine": item.get("engine"),
+                    "voice": item.get("voice_id"),
+                    "size_bytes": item.get("size_bytes"),
+                    "duration_ms": item.get("duration_ms"),
+                }
+            direct_item = await asyncio.to_thread(_direct_run)
+            return {"ok": True, "output": json.dumps(direct_item, ensure_ascii=False, indent=2), **direct_item}
+        except Exception as exc:
+            return {"ok": False, "error": res.get("error") or f"Voice Studio TTS failed: {exc}"}
 
     @staticmethod
     def _schema(name: str, description: str, properties: Dict[str, Any], required: Optional[List[str]] = None) -> Dict[str, Any]:
@@ -2684,13 +2827,26 @@ class ToolRegistry:
                 "action": {"type": "string", "enum": ["status", "start", "stop"]},
                 "comfyui_dir": {"type": "string"},
             }, ["action"]))
-            if allow_tts:
-                _add(s("tts_studio_tool", "Synthesize external voiceover audio using configured TTS settings (only when explicitly requested).", {
-                    "text": {"type": "string"},
-                    "output_path": {"type": "string"},
-                    "mode": {"type": "string"},
-                    "voice": {"type": "string"},
-                }, ["text"]))
+
+        if allow_tts:
+            _add(s("tts_studio_tool", "Synthesize speech via Edge TTS, ElevenLabs, or local XTTS v2 voice cloning (mode='clone'|'edge'|'elevenlabs').", {
+                "text": {"type": "string"},
+                "output_path": {"type": "string"},
+                "mode": {"type": "string", "enum": ["edge", "elevenlabs", "clone"]},
+                "voice": {"type": "string", "description": "Voice ID or clone sample filename (e.g. 'default_arabic.wav')."},
+                "lang": {"type": "string", "description": "Language code (ar, en, de, ...)."},
+                "speed": {"type": "number"},
+                "temperature": {"type": "number"},
+                "device": {"type": "string", "enum": ["auto", "cuda", "cpu"]},
+            }, ["text"]))
+
+        if mode != "planner":
+            _add(s("mcp_call", "List, refresh, or call any active MCP server tool (including built-in voice_studio MCP).", {
+                "action": {"type": "string", "enum": ["list_tools", "call_tool", "refresh"]},
+                "server": {"type": "string"},
+                "tool": {"type": "string"},
+                "arguments": {"type": "object"},
+            }, ["action"]))
 
         if allow_ffmpeg:
             _add(s("ffmpeg_studio_tool", "Safe FFmpeg media tool for probe, stitch, mix_audio, and extract_frame.", {
@@ -2746,6 +2902,18 @@ class ToolRegistry:
                     except Exception:
                         pass
                 schemas.append(s(sk_name, sk_desc, props))
+
+        # Append live MCP server tool schemas (built-in Voice Studio + user-added MCP servers)
+        if mode != "planner":
+            try:
+                from core.mcp_client import mcp_client_manager
+                for m_sch in mcp_client_manager.get_openai_tool_schemas(disabled=disabled):
+                    m_name = str((m_sch.get("function") or {}).get("name") or "").strip()
+                    if m_name and m_name not in emitted_names:
+                        emitted_names.add(m_name)
+                        schemas.append(m_sch)
+            except Exception as exc:
+                logger.debug(f"MCP schema injection skipped cleanly: {exc}")
 
         return schemas
 
