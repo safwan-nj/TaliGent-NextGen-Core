@@ -596,14 +596,17 @@ class AgentLoop:
         tools_schema: List[Dict[str, Any]],
         on_thought_update: Callable[[str], None],
         temperature: float = 0.0,
+        disable_thinking_once: bool = False,
     ) -> Optional[Dict[str, Any]]:
         """Call native chat_turn when supported; fall back cleanly to get_decision for legacy models/mocks."""
         if hasattr(self.llm, "chat_turn"):
+            kw_extra: Dict[str, Any] = {"disable_thinking_once": True} if disable_thinking_once else {}
             turn_res = await self.llm.chat_turn(
                 messages,
                 tools=tools_schema,
                 temperature=temperature,
                 on_thought_update=on_thought_update,
+                **kw_extra,
             )
             if turn_res is None and any(isinstance(m.get("content"), list) for m in messages):
                 self._strip_images(messages)
@@ -612,6 +615,7 @@ class AgentLoop:
                     tools=tools_schema,
                     temperature=temperature,
                     on_thought_update=on_thought_update,
+                    **kw_extra,
                 )
             if not (isinstance(turn_res, dict) and turn_res.get("_fallback_legacy")):
                 return turn_res
@@ -724,7 +728,7 @@ class AgentLoop:
         wrapup_nudged = False
         failure_nudged_once = False
         plan_nudged_once = False
-        empty_nudged_once = False
+        empty_streak = 0
         loop = asyncio.get_running_loop()
 
         def _on_live_thought(live_text: str) -> None:
@@ -759,7 +763,13 @@ class AgentLoop:
 
             turn_temp = 0.35 if (identical_fail_streak > 0 or (tool_history and not tool_history[-1]["ok"])) else 0.2
             try:
-                turn_res = await self._call_llm_turn(messages, tools_schema, _on_live_thought, temperature=turn_temp)
+                turn_res = await self._call_llm_turn(
+                    messages,
+                    tools_schema,
+                    _on_live_thought,
+                    temperature=turn_temp,
+                    disable_thinking_once=(empty_streak >= 1),
+                )
             except asyncio.CancelledError:
                 if self._is_cancelled():
                     raise
@@ -786,6 +796,7 @@ class AgentLoop:
                 await self.bus.publish(Thought(type="thought", text=thought))
 
             if tcalls:
+                empty_streak = 0
                 messages.append({
                     "role": "assistant",
                     "content": content or None,
@@ -981,6 +992,7 @@ class AgentLoop:
 
             # Model returned no tool calls
             if content:
+                empty_streak = 0
                 messages.append({"role": "assistant", "content": content})
                 if stop_on_create_plan and require_plan_call and not plan_nudged_once:
                     plan_nudged_once = True
@@ -1006,9 +1018,20 @@ class AgentLoop:
                     final_messages=self._sanitize_final_messages(messages[1:]),
                 )
 
-            if not empty_nudged_once:
-                empty_nudged_once = True
-                messages.append({"role": "user", "content": "Execute the required tool call or provide your final answer."})
+            empty_streak += 1
+            if empty_streak <= 3:
+                thought_hint = f"\nYour partial reasoning before cutoff:\n{thought[-500:]}\n" if thought else ""
+                recovery_prompt = (
+                    "[EMPTY TURN RECOVERY]: Your previous response did not contain a valid tool call or text answer "
+                    "(likely due to thinking token exhaustion or unescaped Windows backslashes in JSON tool arguments)."
+                    f"{thought_hint}"
+                    "Do NOT overthink: immediately emit the next required tool call using forward slashes in Windows paths "
+                    "(e.g. \"D:/folder/file.md\"), or output your final response to the user now."
+                )
+                if messages and messages[-1].get("role") == "user" and str(messages[-1].get("content") or "").startswith("[EMPTY TURN RECOVERY]:"):
+                    messages[-1] = {"role": "user", "content": recovery_prompt}
+                else:
+                    messages.append({"role": "user", "content": recovery_prompt})
                 continue
             last_tool_info = f" ({tool_history[-1].get('summary', '')})" if tool_history else ""
             honest_err = f"{t_msg('empty_model_response', lang)}{last_tool_info}"

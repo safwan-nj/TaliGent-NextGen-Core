@@ -92,7 +92,7 @@ class LLMClient:
         self.model_name = model_name
         self.api_key = api_key
         self.timeout = timeout
-        self.max_tokens: int = 8192
+        self.max_tokens: int = 16384
         self._executor = ThreadPoolExecutor(max_workers=4)
         self.last_usage: Dict[str, Any] = {}
         self.total_tokens_accumulated: int = 0
@@ -637,7 +637,7 @@ class LLMClient:
             "model": self.model_name,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": getattr(self, "max_tokens", 8192),
+            "max_tokens": getattr(self, "max_tokens", 16384),
         }
         if response_format:
             payload["response_format"] = response_format
@@ -1381,21 +1381,153 @@ class LLMClient:
             "usage": dict(result.get("usage") or self.last_usage or {}),
         }
 
+    def _extract_text_tool_calls(self, text: str) -> Tuple[str, List[Dict[str, Any]]]:
+        """Extract raw tool calls emitted in content text when the server fails to parse JSON into delta.tool_calls."""
+        if not text:
+            return "", []
+        extracted: List[Dict[str, Any]] = []
+        cleaned = text
+
+        def _parse_json_obj(raw_s: str) -> Optional[Dict[str, Any]]:
+            s = (raw_s or "").strip()
+            if not s:
+                return None
+            for cand in (s, self._fix_invalid_escapes_text(s)):
+                try:
+                    obj = json.loads(cand, strict=False)
+                    if isinstance(obj, dict):
+                        return obj
+                except Exception:
+                    pass
+            return None
+
+        def _coerce_param_val(val_s: str) -> Any:
+            s = val_s.strip()
+            if s in ("true", "false"):
+                return s == "true"
+            if s == "null":
+                return None
+            if re.fullmatch(r"-?\d+", s):
+                try:
+                    return int(s)
+                except Exception:
+                    return s
+            if re.fullmatch(r"-?\d+\.\d+", s):
+                try:
+                    return float(s)
+                except Exception:
+                    return s
+            if (s.startswith("{") and s.endswith("}")) or (s.startswith("[") and s.endswith("]")):
+                for cand in (s, self._fix_invalid_escapes_text(s)):
+                    try:
+                        return json.loads(cand, strict=False)
+                    except Exception:
+                        pass
+            return s
+
+        # Pattern 1: Qwen3 XML format (<tool_call><function=name><parameter=k>v</parameter></function></tool_call>)
+        p1_full = re.compile(r"<tool_call>\s*<function=([a-zA-Z0-9_.\-]+)>([\s\S]*?)(?:</function>)?\s*(?:</tool_call>|$)")
+        p1_bare = re.compile(r"<function=([a-zA-Z0-9_.\-]+)>([\s\S]*?)</function>")
+        param_re = re.compile(r"<parameter=([a-zA-Z0-9_.\-]+)>([\s\S]*?)</parameter>")
+
+        for pat in (p1_full, p1_bare):
+            def _repl_p1(m: re.Match) -> str:
+                fname = m.group(1).strip()
+                body = m.group(2) or ""
+                args_dict: Dict[str, Any] = {}
+                params = param_re.findall(body)
+                if params:
+                    for pk, pv in params:
+                        args_dict[pk.strip()] = _coerce_param_val(pv)
+                elif body.strip().startswith("{"):
+                    parsed = _parse_json_obj(body)
+                    if parsed is not None:
+                        args_dict = parsed
+                idx = len(extracted)
+                extracted.append({
+                    "id": f"txt_call_{idx}",
+                    "type": "function",
+                    "function": {"name": fname, "arguments": json.dumps(args_dict, ensure_ascii=False)},
+                })
+                return ""
+            cleaned = pat.sub(_repl_p1, cleaned)
+
+        # Pattern 2: Qwen / Hermes JSON-in-XML (<tool_call>{...}</tool_call>)
+        p2_closed = re.compile(r"<tool_call>\s*(\{[\s\S]*?\})\s*</tool_call>")
+        p2_unclosed = re.compile(r"<tool_call>\s*(\{[\s\S]*\})\s*$")
+
+        for pat in (p2_closed, p2_unclosed):
+            def _repl_p2(m: re.Match) -> str:
+                obj = _parse_json_obj(m.group(1))
+                if not obj:
+                    return m.group(0)
+                fname = str(obj.get("name") or (obj.get("function") or {}).get("name") or "").strip()
+                if not fname:
+                    return m.group(0)
+                raw_a = obj.get("arguments", obj.get("args", obj.get("parameters", {})))
+                if isinstance(raw_a, str):
+                    args_dict = _parse_json_obj(raw_a) or {}
+                elif isinstance(raw_a, dict):
+                    args_dict = dict(raw_a)
+                else:
+                    args_dict = {}
+                idx = len(extracted)
+                extracted.append({
+                    "id": f"txt_call_{idx}",
+                    "type": "function",
+                    "function": {"name": fname, "arguments": json.dumps(args_dict, ensure_ascii=False)},
+                })
+                return ""
+            cleaned = pat.sub(_repl_p2, cleaned)
+
+        # Pattern 3: Standalone JSON tool call object in content (no "done" key)
+        if not extracted:
+            stripped = cleaned.strip()
+            fence_m = re.fullmatch(r"```(?:json)?\s*([\s\S]*?)\s*```", stripped, flags=re.IGNORECASE)
+            candidate = fence_m.group(1).strip() if fence_m else stripped
+            if candidate.startswith("{") and candidate.endswith("}"):
+                obj = _parse_json_obj(candidate)
+                if obj and "done" not in obj:
+                    fname = str(obj.get("name") or (obj.get("function") or {}).get("name") or "").strip()
+                    has_args_key = any(k in obj for k in ("arguments", "args"))
+                    if fname and re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", fname) and has_args_key:
+                        raw_a = obj.get("arguments", obj.get("args", {}))
+                        if isinstance(raw_a, str):
+                            args_dict = _parse_json_obj(raw_a) or {}
+                        elif isinstance(raw_a, dict):
+                            args_dict = dict(raw_a)
+                        else:
+                            args_dict = {}
+                        extracted.append({
+                            "id": "txt_call_0",
+                            "type": "function",
+                            "function": {"name": fname, "arguments": json.dumps(args_dict, ensure_ascii=False)},
+                        })
+                        cleaned = ""
+
+        return cleaned.strip(), extracted
+
     def _parse_native_turn_result(self, raw: Dict[str, Any]) -> Dict[str, Any]:
         content = str(raw.get("content") or "")
         thought = str(raw.get("reasoning_content") or "").strip()
         if "<think>" in content:
-            th_matches = re.findall(r"<think>(.*?)(?:</think>|$)", content, flags=re.DOTALL)
+            th_matches = re.findall(r"<think>(.*?)(?:</think>|(?=<tool_call\b)|(?=<function=)|$)", content, flags=re.DOTALL)
             if th_matches and not thought:
                 thought = "\n".join(m.strip() for m in th_matches if m.strip())[:1500]
-            content = re.sub(r"<think>.*?(?:</think>|$)", "", content, flags=re.DOTALL).strip()
+            content = re.sub(r"<think>.*?(?:</think>|(?=<tool_call\b)|(?=<function=)|$)", "", content, flags=re.DOTALL).strip()
         else:
             content = content.strip()
         thought = thought[:1500]
 
+        raw_tc_list = list(raw.get("tool_calls") or [])
+        if not raw_tc_list and content:
+            content, text_tcs = self._extract_text_tool_calls(content)
+            if text_tcs:
+                raw_tc_list = text_tcs
+
         parsed_calls: List[Dict[str, Any]] = []
         raw_tcs_out: List[Dict[str, Any]] = []
-        for idx, tc in enumerate(raw.get("tool_calls") or []):
+        for idx, tc in enumerate(raw_tc_list):
             if not isinstance(tc, dict):
                 continue
             fn = tc.get("function") if isinstance(tc.get("function"), dict) else {}
@@ -1507,6 +1639,7 @@ class LLMClient:
         tools: Optional[List[Dict[str, Any]]] = None,
         temperature: float = 0.0,
         on_thought_update: Optional[Callable[[str], None]] = None,
+        disable_thinking_once: bool = False,
     ) -> Optional[Dict[str, Any]]:
         """Execute a native multi-turn OpenAI chat/tool-calling step cleanly with automatic legacy fallback."""
         model_key = (self.base_url, self.model_name)
@@ -1518,12 +1651,21 @@ class LLMClient:
             "model": self.model_name,
             "messages": clean_msgs,
             "temperature": temperature,
-            "max_tokens": getattr(self, "max_tokens", 8192),
+            "max_tokens": getattr(self, "max_tokens", 16384),
         }
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
         self._apply_reasoning_params(payload)
+        if disable_thinking_once:
+            url_low = (self.base_url or "").lower()
+            model_low = str(self.model_name or "").lower()
+            if any(h in url_low for h in ("127.0.0.1", "localhost", ":1234", ":11434", ":8000", ":8080")):
+                payload["chat_template_kwargs"] = {"enable_thinking": False}
+                if "qwen3" in model_low and payload.get("messages") and payload["messages"][0].get("role") == "system":
+                    sys_c = str(payload["messages"][0].get("content") or "")
+                    if "/no_think" not in sys_c:
+                        payload["messages"] = [dict(payload["messages"][0], content=sys_c + "\n/no_think")] + list(payload["messages"][1:])
 
         loop = asyncio.get_running_loop()
         self.last_error = None

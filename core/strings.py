@@ -301,6 +301,7 @@ You are executing ONE focused stage from an approved plan in a clean context:
 
 WINDOWS & INFRASTRUCTURE RULES:
 - PowerShell commands use `;` (never `&&`). Use `curl.exe -sS` or `Invoke-WebRequest -UseBasicParsing` for HTTP checks.
+- Always use forward slashes in Windows file paths inside JSON tool arguments (e.g. "D:/folder/story_merged.md") so backslashes like \\s, \\d, \\t, \\A never break tool-call JSON parsing.
 - Keep ports `3000` (TaliGent Web UI) and `8765` (TaliGent WebSocket) strictly untouched: NEVER kill processes on `3000`/`8765` and NEVER bind a user server to `3000` or `8765`.
 - Start long-running servers with `background=true` on the project's configured port (e.g. `4301`).
 - In Node.js ESM (`"type": "module"`), `__dirname` is not defined (use `import.meta.dirname` or `fileURLToPath(import.meta.url)`), and when building a server verify it responds cleanly (not just syntax check) before finishing.
@@ -319,6 +320,7 @@ CORE RULES:
 
 WINDOWS RULES:
 - PowerShell uses `;` (never `&&`). Use `curl.exe -sS` or `Invoke-WebRequest -UseBasicParsing`.
+- Always use forward slashes in Windows file paths inside JSON tool arguments (e.g. "D:/folder/story_merged.md") so backslashes like \\s, \\d, \\t, \\A never break tool-call JSON parsing.
 - Ports `3000` and `8765` belong to TaliGent itself: NEVER kill processes on `3000`/`8765` and NEVER bind user servers to `3000`/`8765`."""
 
 # =====================================================================
