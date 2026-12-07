@@ -1,19 +1,38 @@
-import cv2
-import mss
-import numpy as np
 import threading
 import time
 import logging
-from typing import Optional, Tuple, List
+from typing import Any, Optional, Tuple, List
 from dataclasses import dataclass
 from core.config import AppConfig
+
+_VISION_IMPORT_ERRORS: List[str] = []
+
+try:
+    import cv2
+except Exception as _exc:
+    cv2 = None
+    _VISION_IMPORT_ERRORS.append(f"cv2: {_exc}")
+
+try:
+    import mss
+except Exception as _exc:
+    mss = None
+    _VISION_IMPORT_ERRORS.append(f"mss: {_exc}")
+
+try:
+    import numpy as np
+except Exception as _exc:
+    np = None
+    _VISION_IMPORT_ERRORS.append(f"numpy: {_exc}")
+
+_VISION_IMPORT_ERROR = "; ".join(_VISION_IMPORT_ERRORS)
 
 # Configure logging
 logger = logging.getLogger("VisionProvider")
 
 @dataclass
 class FrameData:
-    frame: np.ndarray
+    frame: Any
     timestamp: float
 
 class VisionProvider:
@@ -23,15 +42,23 @@ class VisionProvider:
     """
     def __init__(self, config: AppConfig):
         self.config = config
-        try:
-            with mss.mss() as sct:
-                if len(sct.monitors) > 1:
-                    self.monitor = dict(sct.monitors[1])
-                else:
-                    self.monitor = dict(sct.monitors[0])
-        except Exception as e:
-            logger.warning(f"Could not query monitors in __init__: {e}")
+        self._available = (mss is not None and np is not None)
+        if not self._available:
+            logger.warning(
+                f"Vision dependencies unavailable ({_VISION_IMPORT_ERROR or 'missing mss/numpy'}); "
+                "screen vision capture disabled, backend server will continue normally."
+            )
             self.monitor = {"top": 0, "left": 0, "width": 1920, "height": 1080}
+        else:
+            try:
+                with mss.mss() as sct:
+                    if len(sct.monitors) > 1:
+                        self.monitor = dict(sct.monitors[1])
+                    else:
+                        self.monitor = dict(sct.monitors[0])
+            except Exception as e:
+                logger.warning(f"Could not query monitors in __init__: {e}")
+                self.monitor = {"top": 0, "left": 0, "width": 1920, "height": 1080}
         self.latest_frame: Optional[FrameData] = None
         self._lock = threading.Lock()
         self._running = False
@@ -39,13 +66,16 @@ class VisionProvider:
         
         self.fps = config.vision.capture_fps
         self.interval = 1.0 / self.fps
-        logger.info(f"VisionProvider initialized with monitor: {self.monitor}")
+        logger.info(f"VisionProvider initialized with monitor: {self.monitor} (available={self._available})")
 
     def update_monitor_for_cursor(self, cursor_x: int, cursor_y: int) -> bool:
         """Disabled: Locked to primary monitor only."""
         return False
 
     def start(self):
+        if not self._available:
+            logger.info("VisionProvider.start() skipped because vision dependencies are unavailable.")
+            return
         self._running = True
         self._thread = threading.Thread(target=self._capture_loop, daemon=True, name="VisionCaptureThread")
         self._thread.start()
@@ -57,6 +87,8 @@ class VisionProvider:
             self._thread.join(timeout=1.0)
 
     def _capture_loop(self):
+        if not self._available:
+            return
         # mss handles are thread-local on Windows: create it in this thread.
         try:
             with mss.mss() as sct:
@@ -100,7 +132,9 @@ class VisionProvider:
         except Exception as e:
             logger.error(f"Vision capture loop stopped unexpectedly: {e}")
 
-    def get_latest_frame(self) -> Optional[np.ndarray]:
+    def get_latest_frame(self) -> Optional[Any]:
+        if not self._available:
+            return None
         from core.capabilities import capabilities
         if not capabilities.vision_enabled or capabilities.workspace_root:
             return None
@@ -111,7 +145,7 @@ class VisionProvider:
 
     def get_active_window_and_elements(self) -> Tuple[List, Optional[dict]]:
         from core.capabilities import capabilities
-        if not capabilities.vision_enabled or capabilities.workspace_root:
+        if not self._available or not capabilities.vision_enabled or capabilities.workspace_root:
             return [], None
         frame = self.get_latest_frame()
         try:
@@ -127,7 +161,7 @@ class VisionProvider:
         elements, _ = self.get_active_window_and_elements()
         return elements
 
-    def process_frame(self) -> Optional[np.ndarray]:
+    def process_frame(self) -> Optional[Any]:
         """
         Renders/processes the frame. Can be extended for YOLO/OpenCV filters.
         """

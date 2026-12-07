@@ -7,7 +7,10 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-import cv2
+try:
+    import cv2
+except Exception:
+    cv2 = None
 
 from core.capabilities import capabilities
 from core.llm_client import LLMClient
@@ -465,7 +468,7 @@ class AgentLoop:
 
     @staticmethod
     def _capture_screenshot_b64(vision_provider: Any) -> Optional[str]:
-        if not vision_provider or not capabilities.vision_enabled:
+        if not vision_provider or not capabilities.vision_enabled or cv2 is None:
             return None
         try:
             frame = vision_provider.get_latest_frame()

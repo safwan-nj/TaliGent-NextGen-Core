@@ -180,8 +180,13 @@ async function ensureServicesRunning() {
   if (!backendUp && !isSpawningBackend) {
     isSpawningBackend = true;
     try {
+      const pyEnv = { ...process.env };
+      if (require('fs').existsSync(portablePy)) {
+        pyEnv.PYTHONNOUSERSITE = '1';
+      }
       const child = spawn(pyCmd, [path.join(projectRoot, 'headless_server.py')], {
         cwd: projectRoot,
+        env: pyEnv,
         detached: true,
         stdio: 'ignore',
         windowsHide: true,
@@ -263,22 +268,33 @@ function createSpotlightWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const workArea = primaryDisplay.workArea;
   const appIcon = getAppIconPath();
-  
+
+  // Transparent frameless resizable Electron windows can render completely invisible under
+  // Windows RDP software compositing; fall back to an opaque Aero dark slate surface on RDP.
+  const isWindowsRdp =
+    process.platform === 'win32' &&
+    (/^rdp-/i.test(process.env.SESSIONNAME || '') || process.env.TALIGENT_OPAQUE_SPOTLIGHT === '1');
+
+  const winWidth = Math.min(740, Math.max(480, workArea.width - 40));
+  const winHeight = Math.min(580, Math.max(400, workArea.height - 40));
+  const winX = Math.max(workArea.x, Math.round((workArea.width - winWidth) / 2 + workArea.x));
+  const winY = Math.max(workArea.y, Math.round((workArea.height - winHeight) / 2 + workArea.y));
+
   spotlightWindow = new BrowserWindow({
-    width: 740,
-    height: 580,
+    width: winWidth,
+    height: winHeight,
     minWidth: 480,
     minHeight: 400,
     resizable: true,
     frame: false,
-    transparent: true,
-    backgroundColor: '#00000000',
+    transparent: !isWindowsRdp,
+    backgroundColor: isWindowsRdp ? '#0d1726' : '#00000000',
     hasShadow: false,
     alwaysOnTop: spotlightAlwaysOnTop,
     show: true,
     icon: appIcon,
-    x: Math.round((workArea.width - 740) / 2 + workArea.x),
-    y: Math.round((workArea.height - 580) / 2 + workArea.y),
+    x: winX,
+    y: winY,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
@@ -290,6 +306,28 @@ function createSpotlightWindow() {
   if (spotlightAlwaysOnTop) {
     spotlightWindow.setAlwaysOnTop(true, 'floating');
   }
+  spotlightWindow.once('ready-to-show', () => {
+    if (spotlightWindow && !spotlightWindow.isDestroyed()) {
+      spotlightWindow.show();
+      spotlightWindow.focus();
+      enforceDropletOnTop();
+    }
+  });
+  spotlightWindow.webContents.on('did-finish-load', () => {
+    if (spotlightWindow && !spotlightWindow.isDestroyed() && !spotlightWindow.isVisible()) {
+      spotlightWindow.show();
+      spotlightWindow.focus();
+    }
+  });
+  spotlightWindow.webContents.on('render-process-gone', (_e, details) => {
+    console.error('[Electron] Spotlight renderer gone:', details?.reason || details);
+    if (spotlightWindow && !spotlightWindow.isDestroyed()) {
+      spotlightWindow.loadURL('http://127.0.0.1:3000/#spotlight');
+    }
+  });
+  spotlightWindow.webContents.on('did-fail-load', (_e, code, desc, validatedURL) => {
+    console.error(`[Electron] Spotlight did-fail-load (${code}): ${desc} @ ${validatedURL}`);
+  });
   spotlightWindow.on('show', () => {
     if (spotlightAlwaysOnTop && spotlightWindow && !spotlightWindow.isDestroyed()) {
       spotlightWindow.setAlwaysOnTop(true, 'floating');

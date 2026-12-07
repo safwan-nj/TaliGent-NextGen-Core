@@ -347,7 +347,7 @@ def main():
         )
         
         # Copy core folders
-        for item in ["assets", "config", "connectors", "core", "scripts", "skills", "tools", "vision", "web_ui", "runtime"]:
+        for item in ["assets", "config", "connectors", "core", "scripts", "skills", "tools", "vision", "voice_studio", "pro_extensions", "web_ui", "runtime"]:
             s = source_dir / item
             if s.exists():
                 d = install_target / item
@@ -382,7 +382,12 @@ def main():
             target_wa_dir.mkdir(parents=True, exist_ok=True)
 
         # Copy launcher files and doctor utility
-        for f in ["headless_server.py", "run_desktop.py", "run_desktop.bat", "Start-TaliGent.bat", "TaliGent-Launcher.bat", "TaliGent-Silent.vbs", "doctor.py", "doctor.bat", "README.md"]:
+        for f in [
+            "headless_server.py", "run_desktop.py", "run_desktop.bat", "Start-TaliGent.bat",
+            "TaliGent-Launcher.bat", "TaliGent-Silent.vbs", "doctor.py", "doctor.bat",
+            "cli_launcher.py", "run_cli.bat", "CLI_HELP.md", "requirements.txt",
+            "install_app.py", "install_app.bat", "README.md", "README.ar.md",
+        ]:
             sf = source_dir / f
             if sf.exists():
                 shutil.copy2(sf, install_target / f)
@@ -396,21 +401,36 @@ def main():
 
     # Always verify and repair core runtime & WhatsApp bridge dependencies if anything is missing or mismatched
     target_py = install_target / "runtime" / "python" / "python.exe"
-    if not target_py.exists():
+    using_portable_py = target_py.exists()
+    if not using_portable_py:
         target_py = Path(sys.executable)
     if target_py.exists():
         check_core = (
-            "missing=[];\n"
-            "for m,p in [('websockets','websockets'),('pydantic','pydantic'),('mss','mss'),('PIL','Pillow'),('yaml','PyYAML'),('aiohttp','aiohttp'),('edge_tts','edge-tts'),('speech_recognition','SpeechRecognition')]:\n"
-            " try: __import__(m)\n"
-            " except Exception: missing.append(p)\n"
-            "print(','.join(missing))"
+            "import importlib.util\n"
+            "missing, broken = [], []\n"
+            "for m, p in [('websockets','websockets'),('pydantic','pydantic'),('mss','mss'),('PIL','Pillow'),('yaml','PyYAML'),('aiohttp','aiohttp'),('edge_tts','edge-tts'),('speech_recognition','SpeechRecognition'),('numpy','numpy'),('cv2','opencv-python'),('pypdf','pypdf'),('docx','python-docx')]:\n"
+            " try:\n  __import__(m)\n"
+            " except Exception:\n  (broken if importlib.util.find_spec(m) is not None else missing).append(p)\n"
+            "print(','.join(missing) + '|' + ','.join(broken))"
         )
-        res_c = subprocess.run([str(target_py), "-c", check_core], capture_output=True, text=True)
-        missing_c = [x for x in (res_c.stdout or "").strip().split(",") if x]
+        check_env = os.environ.copy()
+        if using_portable_py:
+            check_env["PYTHONNOUSERSITE"] = "1"
+        res_c = subprocess.run([str(target_py), "-s", "-c", check_core], capture_output=True, text=True, env=check_env)
+        out_c = (res_c.stdout or "").strip()
+        missing_c, broken_c = [], []
+        if "|" in out_c:
+            m_part, b_part = out_c.split("|", 1)
+            missing_c = [x for x in m_part.split(",") if x]
+            broken_c = [x for x in b_part.split(",") if x]
+        elif out_c:
+            missing_c = [x for x in out_c.split(",") if x]
         if missing_c:
             print(f"  [*] Installing missing core packages: {', '.join(missing_c)}...")
-            subprocess.run([str(target_py), "-m", "pip", "install", *missing_c, "--no-warn-script-location"])
+            subprocess.run([str(target_py), "-m", "pip", "install", *missing_c, "--no-warn-script-location"], env=check_env)
+        if broken_c:
+            print(f"  [*] Repairing broken core DLL packages (--force-reinstall): {', '.join(broken_c)}...")
+            subprocess.run([str(target_py), "-m", "pip", "install", "--force-reinstall", *broken_c, "--no-warn-script-location"], env=check_env)
 
     wa_bridge_dir = install_target / "connectors" / "whatsapp" / "bridge"
     if (wa_bridge_dir / "package.json").exists() and not (wa_bridge_dir / "node_modules" / "@whiskeysockets" / "baileys").exists():

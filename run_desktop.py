@@ -267,6 +267,7 @@ def check_and_prompt_dependencies(lang: str = "en"):
         return
 
     missing_core = []
+    broken_core = []
     core_map = {
         "websockets": "websockets",
         "pydantic": "pydantic",
@@ -275,15 +276,35 @@ def check_and_prompt_dependencies(lang: str = "en"):
         "yaml": "PyYAML",
         "aiohttp": "aiohttp",
         "edge_tts": "edge-tts",
-        "speech_recognition": "SpeechRecognition"
+        "speech_recognition": "SpeechRecognition",
+        "numpy": "numpy",
+        "cv2": "opencv-python",
+        "pypdf": "pypdf",
+        "docx": "python-docx",
     }
-    check_code = "import sys; missing = [];\n" + "\n".join(
-        [f"try:\n import {mod}\nexcept Exception:\n missing.append('{pkg}')" for mod, pkg in core_map.items()]
-    ) + "\nprint(','.join(missing))"
+    check_code = (
+        "import importlib.util\n"
+        "missing, broken = [], []\n"
+        + "\n".join(
+            [
+                f"try:\n __import__('{mod}')\nexcept Exception:\n "
+                f"(broken if importlib.util.find_spec('{mod}') is not None else missing).append('{pkg}')"
+                for mod, pkg in core_map.items()
+            ]
+        )
+        + "\nprint(','.join(missing) + '|' + ','.join(broken))"
+    )
+    py_check_env = os.environ.copy()
+    if os.path.exists(PORTABLE_PYTHON) and os.path.normcase(ACTUAL_PYTHON) == os.path.normcase(PORTABLE_PYTHON):
+        py_check_env["PYTHONNOUSERSITE"] = "1"
     try:
-        res = subprocess.run([ACTUAL_PYTHON, "-c", check_code], capture_output=True, text=True)
+        res = subprocess.run([ACTUAL_PYTHON, "-s", "-c", check_code], capture_output=True, text=True, env=py_check_env)
         out = (res.stdout or "").strip()
-        if out:
+        if "|" in out:
+            m_part, b_part = out.split("|", 1)
+            missing_core = [x for x in m_part.split(",") if x]
+            broken_core = [x for x in b_part.split(",") if x]
+        elif out:
             missing_core = [x for x in out.split(",") if x]
     except Exception:
         pass
@@ -337,37 +358,44 @@ def check_and_prompt_dependencies(lang: str = "en"):
         except Exception:
             pass
 
-    if not missing_core and not missing_wa_bridge and not missing_voice_pkgs:
+    all_broken_or_missing_core = list(dict.fromkeys(missing_core + broken_core))
+    if not all_broken_or_missing_core and not missing_wa_bridge and not missing_voice_pkgs:
         return
 
     print("\n" + "=" * 65)
     if lang == "ar":
         print(" ⚠️  تم اكتشاف بعض المكتبات أو المكونات الناقصة قبل التشغيل:")
         if missing_core:
-            print(f"   • مكتبات المساعد الأساسية: {', '.join(missing_core)}")
+            print(f"   • مكتبات المساعد الأساسية الناقصة: {', '.join(missing_core)}")
+        if broken_core:
+            print(f"   • مكتبات متضررة أو ينقصها ملفات DLL: {', '.join(broken_core)}")
         if missing_wa_bridge:
             print("   • حزم جسر واتساب (Baileys Node.js modules)")
         if missing_voice_pkgs:
             print(f"   • مكتبات بيئة استنساخ الصوت (voices_env): {', '.join(missing_voice_pkgs)}")
-        prompt_msg = "\nهل ترغب في تحميل وتثبيت النواقص الآن تلقائياً؟ [Y/n]: "
+        prompt_msg = "\nهل ترغب في تحميل وتثبيت/إصلاح النواقص الآن تلقائياً؟ [Y/n]: "
     elif lang == "de":
-        print(" ⚠️  Einige erforderliche Bibliotheken fehlen:")
+        print(" ⚠️  Einige erforderliche Bibliotheken fehlen oder sind beschädigt:")
         if missing_core:
             print(f"   • Kernbibliotheken: {', '.join(missing_core)}")
+        if broken_core:
+            print(f"   • Beschädigte DLL-Pakete: {', '.join(broken_core)}")
         if missing_wa_bridge:
             print("   • WhatsApp-Bridge-Module (Baileys)")
         if missing_voice_pkgs:
             print(f"   • Sprachklon-Umgebung (voices_env): {', '.join(missing_voice_pkgs)}")
         prompt_msg = "\nMöchten Sie die fehlenden Komponenten jetzt automatisch installieren? [Y/n]: "
     else:
-        print(" ⚠️  Missing required libraries/components detected:")
+        print(" ⚠️  Missing or broken libraries/components detected:")
         if missing_core:
-            print(f"   • Core Python packages: {', '.join(missing_core)}")
+            print(f"   • Core Python packages (missing): {', '.join(missing_core)}")
+        if broken_core:
+            print(f"   • Core Python packages (broken DLLs): {', '.join(broken_core)}")
         if missing_wa_bridge:
             print("   • WhatsApp Bridge modules (Baileys Node.js)")
         if missing_voice_pkgs:
             print(f"   • Voice Cloning environment (voices_env): {', '.join(missing_voice_pkgs)}")
-        prompt_msg = "\nWould you like to download and install the missing components now? [Y/n]: "
+        prompt_msg = "\nWould you like to download and install/repair the components now? [Y/n]: "
     print("=" * 65)
 
     try:
@@ -377,8 +405,11 @@ def check_and_prompt_dependencies(lang: str = "en"):
 
     if ans not in ("n", "no", "nein", "لا"):
         if missing_core:
-            print(f"[*] Installing core packages: {', '.join(missing_core)}...")
-            subprocess.run([ACTUAL_PYTHON, "-m", "pip", "install", *missing_core, "--no-warn-script-location"])
+            print(f"[*] Installing missing core packages: {', '.join(missing_core)}...")
+            subprocess.run([ACTUAL_PYTHON, "-m", "pip", "install", *missing_core, "--no-warn-script-location"], env=py_check_env)
+        if broken_core:
+            print(f"[*] Repairing broken core DLL packages: {', '.join(broken_core)}...")
+            subprocess.run([ACTUAL_PYTHON, "-m", "pip", "install", "--force-reinstall", *broken_core, "--no-warn-script-location"], env=py_check_env)
         if missing_wa_bridge and os.path.exists(os.path.join(wa_bridge_dir, "package.json")):
             print("[*] Installing WhatsApp Bridge Node.js packages...")
             npm_cmd = "npm.cmd" if sys.platform == "win32" else "npm"
@@ -418,13 +449,21 @@ def ensure_services(t: Dict[str, str]):
     # 2. Headless Bus Server (port 8765)
     if not is_port_in_use(8765):
         print(t["starting_backend"])
-        subprocess.Popen(
+        backend_env = os.environ.copy()
+        if os.path.exists(PORTABLE_PYTHON) and os.path.normcase(ACTUAL_PYTHON) == os.path.normcase(PORTABLE_PYTHON):
+            backend_env["PYTHONNOUSERSITE"] = "1"
+        backend_proc = subprocess.Popen(
             [ACTUAL_PYTHON, os.path.join(PROJECT_ROOT, "headless_server.py")],
             cwd=PROJECT_ROOT,
+            env=backend_env,
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
         )
         for _ in range(30):
             if is_port_in_use(8765):
+                break
+            exit_code = backend_proc.poll()
+            if exit_code is not None:
+                print(f"[!] TaliGent Headless Bus Server exited unexpectedly with code {exit_code}.")
                 break
             time.sleep(0.5)
 

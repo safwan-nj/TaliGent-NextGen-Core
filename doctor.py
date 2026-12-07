@@ -179,7 +179,7 @@ def main():
         else:
             print("  [!] FFmpeg is missing. Audio conversion to WhatsApp OGG Opus will be degraded.")
 
-    # 2. Check Essential Python Libraries (including edge_tts)
+    # 2. Check Essential Python Libraries (including edge_tts and native DLLs)
     print(tr["checking_py_pkgs"])
     essential_modules = [
         ("websockets", "websockets"),
@@ -188,29 +188,57 @@ def main():
         ("PIL", "pillow"),
         ("yaml", "pyyaml"),
         ("aiohttp", "aiohttp"),
-        ("edge_tts", "edge-tts")
+        ("edge_tts", "edge-tts"),
+        ("speech_recognition", "SpeechRecognition"),
+        ("numpy", "numpy"),
+        ("cv2", "opencv-python"),
+        ("pypdf", "pypdf"),
+        ("docx", "python-docx"),
     ]
 
+    py_check_env = os.environ.copy()
+    if (app_dir / "runtime" / "python" / "python.exe").exists():
+        py_check_env["PYTHONNOUSERSITE"] = "1"
+
     missing_pkgs = []
+    broken_pkgs = []
     for mod, pkg_name in essential_modules:
-        res = subprocess.run([str(py_exe), "-c", f"import {mod}"], capture_output=True, text=True)
-        if res.returncode == 0:
+        probe_code = (
+            f"import importlib.util\n"
+            f"try:\n __import__('{mod}')\n print('OK')\n"
+            f"except Exception:\n print('BROKEN' if importlib.util.find_spec('{mod}') is not None else 'MISSING')"
+        )
+        res = subprocess.run([str(py_exe), "-s", "-c", probe_code], capture_output=True, text=True, env=py_check_env)
+        status = (res.stdout or "").strip().splitlines()[-1] if (res.stdout or "").strip() else "MISSING"
+        if res.returncode == 0 and status == "OK":
             print(f"  [✓] Module '{mod}' is installed and functional.")
+        elif status == "BROKEN":
+            print(f"  [!] Broken module/DLL '{mod}' ({pkg_name}) — needs reinstall.")
+            broken_pkgs.append(pkg_name)
         else:
             print(f"  [!] Missing module '{mod}' ({pkg_name}).")
             missing_pkgs.append(pkg_name)
 
-    if missing_pkgs:
-        print(f"\n[*] Doctor is repairing {len(missing_pkgs)} missing Python packages...")
+    if missing_pkgs or broken_pkgs:
+        print(f"\n[*] Doctor is repairing {len(missing_pkgs) + len(broken_pkgs)} Python packages...")
         for pkg in missing_pkgs:
             print(f"  -> Installing '{pkg}' into application runtime...")
             pip_cmd = [str(py_exe), "-m", "pip", "install", pkg, "--no-warn-script-location"]
-            p_res = subprocess.run(pip_cmd, capture_output=True, text=True)
+            p_res = subprocess.run(pip_cmd, capture_output=True, text=True, env=py_check_env)
             if p_res.returncode == 0:
                 print(f"  [✓] '{pkg}' installed successfully.")
                 repaired_items += 1
             else:
                 print(f"  [!] Failed to install '{pkg}' via pip: {p_res.stderr[:200]}")
+        for pkg in broken_pkgs:
+            print(f"  -> Force-reinstalling '{pkg}' to repair missing DLLs...")
+            pip_cmd = [str(py_exe), "-m", "pip", "install", "--force-reinstall", pkg, "--no-warn-script-location"]
+            p_res = subprocess.run(pip_cmd, capture_output=True, text=True, env=py_check_env)
+            if p_res.returncode == 0:
+                print(f"  [✓] '{pkg}' repaired successfully.")
+                repaired_items += 1
+            else:
+                print(f"  [!] Failed to repair '{pkg}' via pip: {p_res.stderr[:200]}")
 
     # 3. Check Voice & Speech Synthesis Engines
     print(tr["checking_voice"])

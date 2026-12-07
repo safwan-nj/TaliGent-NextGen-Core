@@ -62,7 +62,7 @@ def copy_lean_python(host_py_dir: Path, target_py_dir: Path):
     log(f"Copying core Python binaries from {host_py_dir}...")
     
     # 1. Root binaries and runtime DLLs
-    for fn in ["python.exe", "pythonw.exe", "python3.dll", "python314.dll", "vcruntime140.dll", "vcruntime140_1.dll"]:
+    for fn in ["python.exe", "pythonw.exe", "python3.dll", "python314.dll", "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"]:
         src = host_py_dir / fn
         if src.exists():
             shutil.copy2(src, target_py_dir / fn)
@@ -115,6 +115,7 @@ def copy_lean_python(host_py_dir: Path, target_py_dir: Path):
         "mss",
         "PIL",
         "yaml",
+        "_yaml",
         "aiohttp",
         "multidict",
         "yarl",
@@ -123,11 +124,25 @@ def copy_lean_python(host_py_dir: Path, target_py_dir: Path):
         "comtypes",
         "cv2",
         "numpy",
+        "numpy.libs",
         "pynput",
         "uiautomation",
         "six.py",
         "_distutils_hack",
         "edge_tts",
+        "tabulate",
+        "speech_recognition",
+        "aifc",
+        "chunk",
+        "audioop",
+        "pypdf",
+        "docx",
+        "lxml",
+        "httpx",
+        "httpcore",
+        "anyio",
+        "h11",
+        "sniffio",
         "attr",
         "attrs",
         "idna",
@@ -166,7 +181,52 @@ def copy_lean_python(host_py_dir: Path, target_py_dir: Path):
         if not found:
             print(f"    [-] Optional/absent package: {pkg}")
 
+    # Preserve native delvewheel *.libs directories and single-file _yaml*.pyd extensions
+    for sp_src in sp_sources:
+        if not sp_src.exists():
+            continue
+        for libs_dir in sp_src.glob("*.libs"):
+            if libs_dir.is_dir():
+                dest_libs = target_sp / libs_dir.name
+                if not dest_libs.exists():
+                    shutil.copytree(
+                        libs_dir, dest_libs,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pdb"),
+                        dirs_exist_ok=True
+                    )
+        for ext_pyd in sp_src.glob("_yaml*.pyd"):
+            if ext_pyd.is_file() and not (target_sp / ext_pyd.name).exists():
+                shutil.copy2(ext_pyd, target_sp / ext_pyd.name)
+
     log(f"Successfully packaged {copied_count} essential Python modules.")
+
+    # Isolated runtime self-test (ensures no missing DLLs such as numpy.libs on clean PCs)
+    portable_py_exe = target_py_dir / "python.exe"
+    if portable_py_exe.exists():
+        test_env = os.environ.copy()
+        test_env["PYTHONNOUSERSITE"] = "1"
+        test_env["PYTHONHOME"] = str(target_py_dir)
+        test_env.pop("PYTHONPATH", None)
+        test_env.pop("VIRTUAL_ENV", None)
+        test_code = (
+            "import numpy, cv2, PIL, mss, websockets, pydantic, yaml, aiohttp, edge_tts, "
+            "speech_recognition, pypdf, docx; print('PORTABLE_PYTHON_OK')"
+        )
+        res = subprocess.run(
+            [str(portable_py_exe), "-s", "-c", test_code],
+            env=test_env,
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0 or "PORTABLE_PYTHON_OK" not in (res.stdout or ""):
+            if res.stdout:
+                print(res.stdout)
+            if res.stderr:
+                print(res.stderr)
+            raise RuntimeError(
+                f"Portable Python isolated self-test failed (exit={res.returncode})."
+            )
+        log("[✓] Portable Python isolated self-test passed (numpy/cv2/core DLLs verified).")
 
 def setup_clean_production_data(project_root: Path, target_data: Path, include_xtts_models: bool = False, include_pro: bool = False):
     """
@@ -460,9 +520,10 @@ cd /d "%~dp0"
 
 REM Configure local portable runtimes on PATH & SSL environment
 if exist "%~dp0runtime\\python\\python.exe" (
-    set "PATH=%~dp0runtime\\python;%~dp0runtime\\python\\Lib\\site-packages;%~dp0runtime\\node;%~dp0runtime\\ffmpeg;%PATH%"
+    set "PATH=%~dp0runtime\\python;%~dp0runtime\\python\\Lib\\site-packages;%~dp0runtime\\python\\Lib\\site-packages\\numpy.libs;%~dp0runtime\\node;%~dp0runtime\\ffmpeg;%PATH%"
     set "PYTHONEXECUTABLE=%~dp0runtime\\python\\python.exe"
     set "PYTHONHOME=%~dp0runtime\\python"
+    set "PYTHONNOUSERSITE=1"
     set "SSL_CERT_FILE=%~dp0runtime\\python\\Lib\\site-packages\\certifi\\cacert.pem"
 )
 
