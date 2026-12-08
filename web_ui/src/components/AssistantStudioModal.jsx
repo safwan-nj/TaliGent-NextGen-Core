@@ -747,7 +747,9 @@ export default function AssistantStudioModal({
                 {PRO_GLASS_THEMES.map((theme) => {
                   const isActive = hasProThemes && themeId === theme.id;
                   const isLightCard = Boolean(theme.isLight);
-                  const isGellyCard = String(theme.variant || '').startsWith('gelly-');
+                  const variant = String(theme.variant || '');
+                  const isGellyCard = variant.startsWith('gelly-') || variant.startsWith('jelly-');
+                  const isMonoCard = variant.endsWith('-mono');
                   const displayName = lang === 'ar'
                     ? (theme.nameAr || theme.name)
                     : lang === 'de'
@@ -786,20 +788,31 @@ export default function AssistantStudioModal({
                                       borderColor: 'rgba(255, 255, 255, 0.95)',
                                       boxShadow: 'inset 0 2px 3px #fff, inset 0 -2px 5px rgba(6,182,212,0.35), 0 4px 12px rgba(6,182,212,0.22)'
                                     }
-                                  : {
-                                      background: 'linear-gradient(135deg, rgba(34,211,238,0.45) 0%, rgba(168,85,247,0.65) 55%, rgba(236,72,153,0.55) 100%)',
-                                      borderColor: 'rgba(232, 121, 249, 0.60)',
-                                      boxShadow: 'inset 0 2px 3px rgba(255,255,255,0.55), inset 0 -2px 5px rgba(34,211,238,0.35), 0 4px 12px rgba(168,85,247,0.32)'
-                                    })
+                                  : isMonoCard
+                                    ? {
+                                        background: 'linear-gradient(145deg, rgba(63,63,70,0.92) 0%, rgba(24,24,27,0.96) 55%, rgba(9,9,11,0.99) 100%)',
+                                        borderColor: 'rgba(255, 255, 255, 0.35)',
+                                        boxShadow: 'inset 0 2px 3px rgba(255,255,255,0.45), inset 0 -2px 5px rgba(0,0,0,0.70), 0 4px 12px rgba(0,0,0,0.45)'
+                                      }
+                                    : {
+                                        background: 'linear-gradient(135deg, rgba(34,211,238,0.45) 0%, rgba(168,85,247,0.65) 55%, rgba(236,72,153,0.55) 100%)',
+                                        borderColor: 'rgba(232, 121, 249, 0.60)',
+                                        boxShadow: 'inset 0 2px 3px rgba(255,255,255,0.55), inset 0 -2px 5px rgba(34,211,238,0.35), 0 4px 12px rgba(168,85,247,0.32)'
+                                      })
                               : (isLightCard
                                   ? {
                                       background: 'linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(219,234,254,0.9) 100%)',
                                       borderColor: 'rgba(37, 99, 235, 0.35)'
                                     }
-                                  : {
-                                      background: 'linear-gradient(135deg, rgba(30,41,59,0.9) 0%, rgba(15,23,42,0.98) 100%)',
-                                      borderColor: 'rgba(125, 211, 252, 0.45)'
-                                    })
+                                  : isMonoCard
+                                    ? {
+                                        background: 'linear-gradient(145deg, rgba(39,39,42,0.92) 0%, rgba(16,16,19,0.98) 100%)',
+                                        borderColor: 'rgba(255, 255, 255, 0.24)'
+                                      }
+                                    : {
+                                        background: 'linear-gradient(135deg, rgba(30,41,59,0.9) 0%, rgba(15,23,42,0.98) 100%)',
+                                        borderColor: 'rgba(125, 211, 252, 0.45)'
+                                      })
                           }
                         >
                           {isGellyCard && (
@@ -807,7 +820,10 @@ export default function AssistantStudioModal({
                           )}
                           <span
                             className="w-3.5 h-3.5 rounded-full"
-                            style={{ backgroundColor: theme.hex, boxShadow: `0 0 8px ${theme.hex}` }}
+                            style={{
+                              backgroundColor: isMonoCard ? (theme.accent || '#d4d4d8') : theme.hex,
+                              boxShadow: isMonoCard ? '0 0 8px rgba(255,255,255,0.35)' : `0 0 8px ${theme.hex}`
+                            }}
                           />
                         </div>
                         <div className="min-w-0">

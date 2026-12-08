@@ -241,7 +241,7 @@ export default function SpotlightHeader({
         <span style={{ color: "var(--color-brand)", filter: "drop-shadow(0 0 8px var(--color-brand))" }} className="shrink-0">
           <FiStar size={16} />
         </span>
-        <span className="text-[#E8EAED] font-bold tracking-wide text-sm shrink-0">
+        <span className="text-slate-100 font-bold tracking-wide text-sm shrink-0">
           {t('appName')}
         </span>
         {Boolean(sessionTitle) && (() => {

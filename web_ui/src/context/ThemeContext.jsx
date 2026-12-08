@@ -101,9 +101,9 @@ export const CORE_PRESET_THEMES = [
 export const PRO_GLASS_THEMES = [
   {
     id: 'glass-morphism-light',
-    name: 'Glassmorphism Light',
-    nameAr: 'زجاج مورفيزم فاتح (Glass Light)',
-    nameDe: 'Glasmorphismus Hell',
+    name: 'Glass-Morphism Light',
+    nameAr: 'Glass-Morphism فاتح',
+    nameDe: 'Glass-Morphism Hell',
     hex: '#2563eb',
     accent: '#0ea5e9',
     proOnly: true,
@@ -112,20 +112,20 @@ export const PRO_GLASS_THEMES = [
   },
   {
     id: 'glass-morphism-dark',
-    name: 'Glassmorphism Dark',
-    nameAr: 'زجاج مورفيزم داكن (Glass Dark)',
-    nameDe: 'Glasmorphismus Dunkel',
-    hex: '#38bdf8',
-    accent: '#6366f1',
+    name: 'Glass-Morphism Dark',
+    nameAr: 'Glass-Morphism داكن نقي',
+    nameDe: 'Glass-Morphism Dunkel (Neutral)',
+    hex: '#52525b',
+    accent: '#a1a1aa',
     proOnly: true,
     isLight: false,
-    variant: 'glass-dark'
+    variant: 'glass-dark-mono'
   },
   {
     id: 'gelly-glass-light',
-    name: 'Gelly Glass Light',
-    nameAr: 'زجاج جيلي سائل فاتح (Gelly Light)',
-    nameDe: 'Gelly-Glas Hell',
+    name: 'Jelly-Glass Light',
+    nameAr: 'Jelly-Glass فاتح',
+    nameDe: 'Jelly-Glass Hell',
     hex: '#0891b2',
     accent: '#ec4899',
     proOnly: true,
@@ -133,15 +133,37 @@ export const PRO_GLASS_THEMES = [
     variant: 'gelly-light'
   },
   {
-    id: 'gelly-glass-dark',
-    name: 'Gelly Glass Dark',
-    nameAr: 'زجاج جيلي سائل داكن (Gelly Dark)',
-    nameDe: 'Gelly-Glas Dunkel',
+    id: 'jelly-glass-dark',
+    name: 'Jelly-Glass Dark',
+    nameAr: 'Jelly-Glass داكن نقي',
+    nameDe: 'Jelly-Glass Dunkel (Neutral)',
+    hex: '#52525b',
+    accent: '#d4d4d8',
+    proOnly: true,
+    isLight: false,
+    variant: 'jelly-dark-mono'
+  },
+  {
+    id: 'taligent-glass-dark',
+    name: 'TaliGent Glass-Dark',
+    nameAr: 'TaliGent Glass-Dark (متدرج)',
+    nameDe: 'TaliGent Glass-Dark (Farbverlauf)',
+    hex: '#38bdf8',
+    accent: '#6366f1',
+    proOnly: true,
+    isLight: false,
+    variant: 'glass-dark-color'
+  },
+  {
+    id: 'taligent-glossy-dark',
+    name: 'TaliGent Glossy-Dark',
+    nameAr: 'TaliGent Glossy-Dark (متدرج)',
+    nameDe: 'TaliGent Glossy-Dark (Farbverlauf)',
     hex: '#c084fc',
     accent: '#22d3ee',
     proOnly: true,
     isLight: false,
-    variant: 'gelly-dark'
+    variant: 'gelly-dark-color'
   },
 ]
 
@@ -154,16 +176,20 @@ function applyAeroGlassTheme(hex, opacity = 90, activeThemeId = '') {
   const opNormalized = Math.max(0.20, Math.min(1.0, opacity / 100))
 
   const isGlassLight = activeThemeId === 'glass-morphism-light'
-  const isGlassDark = activeThemeId === 'glass-morphism-dark'
+  const isGlassDarkMono = activeThemeId === 'glass-morphism-dark'
+  const isTaligentGlassDark = activeThemeId === 'taligent-glass-dark'
   const isGellyLight = activeThemeId === 'gelly-glass-light'
-  const isGellyDark = activeThemeId === 'gelly-glass-dark'
+  const isJellyDarkMono = activeThemeId === 'jelly-glass-dark'
+  const isTaligentGlossyDark = activeThemeId === 'taligent-glossy-dark'
   root.dataset.taligentTheme = activeThemeId || ''
-  root.classList.toggle('theme-glass-morphism', isGlassLight || isGlassDark)
+  root.classList.toggle('theme-glass-morphism', isGlassLight || isGlassDarkMono || isTaligentGlassDark)
   root.classList.toggle('theme-glass-light', isGlassLight)
-  root.classList.toggle('theme-glass-dark', isGlassDark)
-  root.classList.toggle('theme-gelly-glass', isGellyLight || isGellyDark)
+  root.classList.toggle('theme-glass-dark', isTaligentGlassDark)
+  root.classList.toggle('theme-glass-dark-mono', isGlassDarkMono)
+  root.classList.toggle('theme-gelly-glass', isGellyLight || isJellyDarkMono || isTaligentGlossyDark)
   root.classList.toggle('theme-gelly-light', isGellyLight)
-  root.classList.toggle('theme-gelly-dark', isGellyDark)
+  root.classList.toggle('theme-gelly-dark', isTaligentGlossyDark)
+  root.classList.toggle('theme-jelly-dark-mono', isJellyDarkMono)
   root.classList.toggle('theme-light-surface', isGlassLight || isGellyLight)
 
   if (isGlassLight) {
@@ -198,7 +224,7 @@ function applyAeroGlassTheme(hex, opacity = 90, activeThemeId = '') {
     return
   }
 
-  if (isGlassDark) {
+  if (isTaligentGlassDark) {
     const darkHex = '#38bdf8'
     const { r, g, b } = hexToRgb(darkHex)
     root.style.setProperty('--color-brand', darkHex)
@@ -262,7 +288,7 @@ function applyAeroGlassTheme(hex, opacity = 90, activeThemeId = '') {
     return
   }
 
-  if (isGellyDark) {
+  if (isTaligentGlossyDark) {
     const gellyDarkHex = '#a855f7'
     const { r, g, b } = hexToRgb(gellyDarkHex)
     root.style.setProperty('--color-brand', gellyDarkHex)
@@ -291,6 +317,70 @@ function applyAeroGlassTheme(hex, opacity = 90, activeThemeId = '') {
     root.style.setProperty('--color-text-main', '#faf5ff')
     root.style.setProperty('--color-text-soft', '#e2e8f0')
     root.style.setProperty('--color-text-faint', '#a78bfa')
+    return
+  }
+
+  if (isGlassDarkMono) {
+    const monoHex = '#52525b'
+    const { r, g, b } = hexToRgb(monoHex)
+    root.style.setProperty('--color-brand', monoHex)
+    root.style.setProperty('--color-brand-rgb', `${r} ${g} ${b}`)
+    root.style.setProperty('--color-brand-dark', '#3f3f46')
+    root.style.setProperty('--color-brand-darker', '#27272a')
+    root.style.setProperty('--color-brand-light', '#e4e4e7')
+    root.style.setProperty('--color-brand-bg-dark', 'rgba(255, 255, 255, 0.08)')
+    root.style.setProperty('--color-brand-border', 'rgba(255, 255, 255, 0.20)')
+    root.style.setProperty('--color-brand-border-active', 'rgba(255, 255, 255, 0.45)')
+    root.style.setProperty('--color-brand-glow', 'rgba(255, 255, 255, 0.08)')
+    root.style.setProperty('--color-brand-glow-lg', 'rgba(255, 255, 255, 0.16)')
+
+    const bgAlpha = (0.26 + opNormalized * 0.56).toFixed(2)
+    const darkBgAlpha = (0.36 + opNormalized * 0.56).toFixed(2)
+    root.style.setProperty('--win-glass-bg', `rgba(18, 19, 22, ${bgAlpha})`)
+    root.style.setProperty('--win-glass-bg-dark', `rgba(10, 10, 12, ${darkBgAlpha})`)
+    root.style.setProperty('--win-body-bg', `rgba(15, 16, 19, ${bgAlpha})`)
+    root.style.setProperty('--win-subbar-bg', `rgba(12, 12, 15, ${darkBgAlpha})`)
+    root.style.setProperty('--win-glass-border', 'rgba(255, 255, 255, 0.18)')
+    root.style.setProperty('--win-glass-border-active', 'rgba(255, 255, 255, 0.34)')
+    root.style.setProperty('--win-accent', '#a1a1aa')
+    root.style.setProperty('--win-icon-color', '#e4e4e7')
+    root.style.setProperty('--win-glass-blur', '36px')
+
+    root.style.setProperty('--color-text-main', '#f4f4f5')
+    root.style.setProperty('--color-text-soft', '#d4d4d8')
+    root.style.setProperty('--color-text-faint', '#a1a1aa')
+    return
+  }
+
+  if (isJellyDarkMono) {
+    const monoJellyHex = '#52525b'
+    const { r, g, b } = hexToRgb(monoJellyHex)
+    root.style.setProperty('--color-brand', monoJellyHex)
+    root.style.setProperty('--color-brand-rgb', `${r} ${g} ${b}`)
+    root.style.setProperty('--color-brand-dark', '#27272a')
+    root.style.setProperty('--color-brand-darker', '#18181b')
+    root.style.setProperty('--color-brand-light', '#f4f4f5')
+    root.style.setProperty('--color-brand-bg-dark', 'rgba(255, 255, 255, 0.09)')
+    root.style.setProperty('--color-brand-border', 'rgba(255, 255, 255, 0.24)')
+    root.style.setProperty('--color-brand-border-active', 'rgba(255, 255, 255, 0.50)')
+    root.style.setProperty('--color-brand-glow', 'rgba(255, 255, 255, 0.12)')
+    root.style.setProperty('--color-brand-glow-lg', 'rgba(255, 255, 255, 0.22)')
+
+    const bgAlpha = (0.24 + opNormalized * 0.56).toFixed(2)
+    const darkBgAlpha = (0.34 + opNormalized * 0.56).toFixed(2)
+    root.style.setProperty('--win-glass-bg', `rgba(16, 16, 19, ${bgAlpha})`)
+    root.style.setProperty('--win-glass-bg-dark', `rgba(8, 8, 10, ${darkBgAlpha})`)
+    root.style.setProperty('--win-body-bg', `rgba(14, 14, 17, ${bgAlpha})`)
+    root.style.setProperty('--win-subbar-bg', `rgba(10, 10, 12, ${darkBgAlpha})`)
+    root.style.setProperty('--win-glass-border', 'rgba(255, 255, 255, 0.24)')
+    root.style.setProperty('--win-glass-border-active', 'rgba(255, 255, 255, 0.44)')
+    root.style.setProperty('--win-accent', '#d4d4d8')
+    root.style.setProperty('--win-icon-color', '#f4f4f5')
+    root.style.setProperty('--win-glass-blur', '38px')
+
+    root.style.setProperty('--color-text-main', '#fafafa')
+    root.style.setProperty('--color-text-soft', '#d4d4d8')
+    root.style.setProperty('--color-text-faint', '#a1a1aa')
     return
   }
 
@@ -370,7 +460,8 @@ export function ThemeProvider({ children }) {
 
   const [themeId, setThemeId] = useState(() => {
     try {
-      const savedId = localStorage.getItem('safi-ui-theme-id');
+      const rawSavedId = localStorage.getItem('safi-ui-theme-id');
+      const savedId = rawSavedId === 'gelly-glass-dark' ? 'taligent-glossy-dark' : rawSavedId;
       if (savedId) {
         const found = PRESET_THEMES.find(t => t.id === savedId);
         if (found) {
