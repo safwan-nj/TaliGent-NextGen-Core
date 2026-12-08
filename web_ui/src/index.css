@@ -320,3 +320,456 @@ html.transparent-window::-webkit-scrollbar {
   width: 0 !important;
   height: 0 !important;
 }
+
+/* ==========================================================================
+   PRO EXCLUSIVE GLASSMORPHISM THEMES (glass-morphism-dark & glass-morphism-light)
+   ========================================================================== */
+
+/* 1. Glassmorphism Dark (Smoky Obsidian & Ice-Cyan Crystal) */
+html.theme-glass-dark .win7-glass {
+  background:
+    radial-gradient(120% 80% at 12% 0%, rgba(56, 189, 248, 0.14) 0%, transparent 55%),
+    radial-gradient(95% 75% at 92% 100%, rgba(99, 102, 241, 0.14) 0%, transparent 55%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.10) 0%, var(--win-glass-bg, rgba(15, 21, 36, 0.62)) 22%, var(--win-glass-bg-dark, rgba(8, 12, 22, 0.78)) 100%) !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: blur(var(--win-glass-blur, 36px)) saturate(200%) !important;
+  backdrop-filter: blur(var(--win-glass-blur, 36px)) saturate(200%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.68),
+    0 0 32px rgba(56, 189, 248, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+html.theme-glass-dark .win7-titlebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(16, 24, 42, 0.46) 100%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(200%) !important;
+  backdrop-filter: blur(28px) saturate(200%) !important;
+}
+
+html.theme-glass-dark .win7-subbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(10, 16, 30, 0.34) 100%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+}
+
+html.theme-glass-dark .win7-body-container {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(8, 13, 25, 0.32) 100%) !important;
+}
+
+html.theme-glass-dark .win7-popover-glass {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(15, 23, 42, 0.78) 28%, rgba(8, 13, 25, 0.88) 100%) !important;
+  background-color: transparent !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.75),
+    0 0 28px rgba(56, 189, 248, 0.20),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(210%) !important;
+  backdrop-filter: blur(36px) saturate(210%) !important;
+}
+
+html.theme-glass-dark .taligent-chat-well {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(8, 13, 26, 0.48) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 32px rgba(0, 0, 0, 0.36) !important;
+  backdrop-filter: blur(22px) saturate(180%);
+}
+
+html.theme-glass-dark .taligent-input-well {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(12, 19, 34, 0.52) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 12px 34px rgba(0, 0, 0, 0.42) !important;
+}
+
+html.theme-glass-dark .taligent-user-bubble {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.72) 0%, rgba(79, 70, 229, 0.78) 100%) !important;
+  border: 1px solid rgba(186, 230, 253, 0.45) !important;
+  box-shadow: 0 8px 24px rgba(56, 189, 248, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.40) !important;
+}
+
+html.theme-glass-dark .taligent-assistant-bubble {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(17, 25, 44, 0.56) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 24px rgba(0, 0, 0, 0.32) !important;
+}
+
+html.theme-glass-dark .glass-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.75rem;
+  backdrop-filter: blur(14px);
+}
+
+/* 2. Glassmorphism Light (Frosted Pearl Crystal & Royal Sapphire) */
+html.theme-glass-light .win7-glass {
+  background:
+    radial-gradient(110% 80% at 10% 0%, rgba(14, 165, 233, 0.14) 0%, transparent 55%),
+    radial-gradient(90% 80% at 92% 100%, rgba(99, 102, 241, 0.12) 0%, transparent 55%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.86) 0%, var(--win-glass-bg, rgba(244, 248, 255, 0.78)) 42%, var(--win-glass-bg-dark, rgba(226, 236, 250, 0.86)) 100%) !important;
+  background-color: transparent !important;
+  color: #0f172a !important;
+  -webkit-backdrop-filter: blur(var(--win-glass-blur, 36px)) saturate(200%) !important;
+  backdrop-filter: blur(var(--win-glass-blur, 36px)) saturate(200%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow:
+    0 24px 60px rgba(15, 23, 42, 0.22),
+    0 4px 16px rgba(37, 99, 235, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
+}
+
+html.theme-glass-light .win7-window-active {
+  border-color: rgba(255, 255, 255, 0.92) !important;
+  box-shadow:
+    0 24px 60px rgba(15, 23, 42, 0.24),
+    0 0 28px rgba(37, 99, 235, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
+}
+
+html.theme-glass-light .win7-titlebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(235, 242, 252, 0.78) 100%) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.10) !important;
+  color: #0f172a !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+}
+
+html.theme-glass-light .win7-subbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(232, 240, 252, 0.72) 100%) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.09) !important;
+  color: #1e293b !important;
+}
+
+html.theme-glass-light .win7-body-container {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(232, 240, 252, 0.56) 100%) !important;
+}
+
+html.theme-glass-light .win7-popover-glass {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.94) 0%, rgba(239, 245, 255, 0.90) 100%) !important;
+  background-color: transparent !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.14) !important;
+  box-shadow:
+    0 22px 52px rgba(15, 23, 42, 0.22),
+    0 0 22px rgba(37, 99, 235, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(200%) !important;
+  backdrop-filter: blur(36px) saturate(200%) !important;
+}
+
+html.theme-glass-light .taligent-chat-well {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(241, 246, 255, 0.50) 100%) !important;
+  border-color: rgba(15, 23, 42, 0.10) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 8px 28px rgba(15, 23, 42, 0.08) !important;
+  backdrop-filter: blur(22px) saturate(180%);
+}
+
+html.theme-glass-light .taligent-input-well {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.85) 0%, rgba(240, 246, 255, 0.74) 100%) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 28px rgba(15, 23, 42, 0.10) !important;
+}
+
+html.theme-glass-light .taligent-input-well:hover {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(244, 248, 255, 0.86) 100%) !important;
+  border-color: rgba(37, 99, 235, 0.30) !important;
+}
+
+html.theme-glass-light .taligent-user-bubble {
+  background: linear-gradient(135deg, #2563eb 0%, #0284c7 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+}
+
+html.theme-glass-light .taligent-assistant-bubble {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.88) 0%, rgba(241, 246, 255, 0.76) 100%) !important;
+  border-color: rgba(15, 23, 42, 0.10) !important;
+  color: #0f172a !important;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+html.theme-glass-light .taligent-hover-toolbar {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14) !important;
+}
+
+html.theme-glass-light .glass-card {
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 0.75rem;
+  backdrop-filter: blur(14px);
+}
+
+/* Scoped Light-Glass Typography & Surface Contrast (preserves user bubble, close button, and primary CTA white text) */
+html.theme-light-surface .win7-glass .text-white:not(.taligent-user-bubble):not(.taligent-user-bubble *):not(.win-btn-close):not(.win-btn-close *):not(.btn-brand-primary):not(.btn-brand-primary *):not(.taligent-keep-light-text):not(.taligent-keep-light-text *):not(.bg-red-600):not(.bg-amber-600):not(.bg-emerald-600):not(.bg-sky-600),
+html.theme-light-surface .win7-glass .text-slate-100:not(.taligent-user-bubble *):not(.taligent-keep-light-text *),
+html.theme-light-surface .win7-glass .text-slate-200:not(.taligent-user-bubble *):not(.taligent-keep-light-text *),
+html.theme-light-surface .win7-popover-glass .text-white:not(.btn-brand-primary):not(.taligent-keep-light-text),
+html.theme-light-surface .win7-popover-glass .text-slate-100,
+html.theme-light-surface .win7-popover-glass .text-slate-200 {
+  color: #0f172a !important;
+}
+
+html.theme-light-surface .win7-glass .text-slate-300:not(.taligent-user-bubble *),
+html.theme-light-surface .win7-glass .text-gray-300:not(.taligent-user-bubble *),
+html.theme-light-surface .win7-popover-glass .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.theme-light-surface .win7-glass .text-slate-400:not(.taligent-user-bubble *),
+html.theme-light-surface .win7-glass .text-slate-500:not(.taligent-user-bubble *),
+html.theme-light-surface .win7-popover-glass .text-slate-400,
+html.theme-light-surface .win7-popover-glass .text-slate-500 {
+  color: #475569 !important;
+}
+
+html.theme-light-surface .win7-glass .text-emerald-300,
+html.theme-light-surface .win7-glass .text-emerald-200 {
+  color: #047857 !important;
+}
+
+html.theme-light-surface .win7-glass .text-amber-300,
+html.theme-light-surface .win7-glass .text-amber-200 {
+  color: #b45309 !important;
+}
+
+html.theme-light-surface .win7-glass .text-sky-300,
+html.theme-light-surface .win7-glass .text-sky-200,
+html.theme-light-surface .win7-glass .text-cyan-300,
+html.theme-light-surface .win7-glass .text-cyan-400 {
+  color: #0369a1 !important;
+}
+
+html.theme-light-surface .win7-glass .text-rose-200,
+html.theme-light-surface .win7-glass .text-rose-300 {
+  color: #be123c !important;
+}
+
+html.theme-light-surface .win7-glass .bg-white\/5,
+html.theme-light-surface .win7-glass .bg-white\/\[0\.02\],
+html.theme-light-surface .win7-glass .bg-white\/\[0\.04\],
+html.theme-light-surface .win7-popover-glass .bg-white\/5 {
+  background-color: rgba(255, 255, 255, 0.56) !important;
+}
+
+html.theme-light-surface .win7-glass .bg-white\/10,
+html.theme-light-surface .win7-popover-glass .bg-white\/10 {
+  background-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+html.theme-light-surface .win7-glass .bg-black\/30,
+html.theme-light-surface .win7-glass .bg-black\/40,
+html.theme-light-surface .win7-glass .bg-black\/50,
+html.theme-light-surface .win7-glass .bg-\[\#141021\],
+html.theme-light-surface .win7-glass .bg-\[\#171326\],
+html.theme-light-surface .win7-popover-glass .bg-black\/40 {
+  background-color: rgba(255, 255, 255, 0.72) !important;
+  color: #0f172a !important;
+}
+
+html.theme-light-surface .win7-glass .border-white\/5,
+html.theme-light-surface .win7-glass .border-white\/10,
+html.theme-light-surface .win7-glass .border-white\/15,
+html.theme-light-surface .win7-glass .border-white\/20,
+html.theme-light-surface .win7-popover-glass .border-white\/10 {
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+html.theme-light-surface .win7-glass select,
+html.theme-light-surface .win7-glass option {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+/* ==========================================================================
+   PRO EXCLUSIVE 3D LIQUID GELLY-GLASS THEMES (gelly-glass-dark & gelly-glass-light)
+   ========================================================================== */
+
+html.theme-gelly-glass .win7-glass,
+html.theme-gelly-glass .win7-window-active {
+  border-radius: 24px !important;
+  -webkit-clip-path: inset(0 round 24px) !important;
+  clip-path: inset(0 round 24px) !important;
+}
+
+html.theme-gelly-glass .win7-popover-glass {
+  border-radius: 22px !important;
+}
+
+/* 3. Gelly Glass Dark (Bioluminescent Violet-Cyan-Rose Liquid Jelly) */
+html.theme-gelly-dark .win7-glass {
+  background:
+    radial-gradient(95% 65% at 15% 4%, rgba(34, 211, 238, 0.18) 0%, transparent 55%),
+    radial-gradient(85% 65% at 88% 14%, rgba(236, 72, 153, 0.16) 0%, transparent 55%),
+    radial-gradient(110% 75% at 50% 98%, rgba(168, 85, 247, 0.20) 0%, transparent 60%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, var(--win-glass-bg, rgba(20, 14, 42, 0.56)) 26%, var(--win-glass-bg-dark, rgba(11, 9, 26, 0.72)) 100%) !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: blur(var(--win-glass-blur, 38px)) saturate(230%) !important;
+  backdrop-filter: blur(var(--win-glass-blur, 38px)) saturate(230%) !important;
+  border: 1px solid rgba(232, 121, 249, 0.30) !important;
+  box-shadow:
+    0 26px 64px rgba(4, 2, 16, 0.74),
+    0 0 36px rgba(168, 85, 247, 0.24),
+    inset 0 2px 3px rgba(255, 255, 255, 0.55),
+    inset 0 14px 26px rgba(255, 255, 255, 0.08),
+    inset 0 -4px 14px rgba(34, 211, 238, 0.22) !important;
+}
+
+html.theme-gelly-dark .win7-titlebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(32, 20, 66, 0.48) 100%) !important;
+  border-bottom: 1px solid rgba(232, 121, 249, 0.22) !important;
+  box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.35) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(220%) !important;
+  backdrop-filter: blur(30px) saturate(220%) !important;
+}
+
+html.theme-gelly-dark .win7-subbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(16, 12, 36, 0.36) 100%) !important;
+  border-bottom: 1px solid rgba(192, 132, 252, 0.16) !important;
+}
+
+html.theme-gelly-dark .win7-body-container {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(12, 9, 28, 0.34) 100%) !important;
+}
+
+html.theme-gelly-dark .win7-popover-glass {
+  background:
+    radial-gradient(90% 60% at 20% 0%, rgba(34, 211, 238, 0.16) 0%, transparent 55%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(22, 16, 46, 0.80) 28%, rgba(11, 9, 26, 0.90) 100%) !important;
+  background-color: transparent !important;
+  border: 1px solid rgba(232, 121, 249, 0.34) !important;
+  box-shadow:
+    0 24px 58px rgba(4, 2, 16, 0.78),
+    0 0 30px rgba(168, 85, 247, 0.26),
+    inset 0 2px 2px rgba(255, 255, 255, 0.45),
+    inset 0 -3px 10px rgba(34, 211, 238, 0.18) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(225%) !important;
+  backdrop-filter: blur(36px) saturate(225%) !important;
+}
+
+html.theme-gelly-dark .taligent-chat-well,
+html.theme-gelly-dark .taligent-input-well {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.10) 0%, rgba(16, 12, 38, 0.50) 100%) !important;
+  border-color: rgba(192, 132, 252, 0.24) !important;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.28),
+    inset 0 -3px 10px rgba(168, 85, 247, 0.20),
+    0 12px 34px rgba(4, 2, 16, 0.44) !important;
+  backdrop-filter: blur(24px) saturate(200%);
+}
+
+html.theme-gelly-dark .taligent-user-bubble {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.84) 0%, rgba(139, 92, 246, 0.86) 52%, rgba(236, 72, 153, 0.82) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.48) !important;
+  box-shadow:
+    0 10px 26px rgba(168, 85, 247, 0.32),
+    inset 0 3px 5px rgba(255, 255, 255, 0.58),
+    inset 0 -3px 8px rgba(15, 23, 42, 0.32) !important;
+}
+
+html.theme-gelly-dark .taligent-assistant-bubble,
+html.theme-gelly-dark .glass-card {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.11) 0%, rgba(22, 16, 46, 0.58) 100%) !important;
+  border-color: rgba(192, 132, 252, 0.24) !important;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.30),
+    inset 0 -2px 8px rgba(34, 211, 238, 0.14),
+    0 8px 24px rgba(4, 2, 16, 0.36) !important;
+}
+
+/* 4. Gelly Glass Light (Crystal Aqua & Berry Sorbet 3D Liquid Jelly) */
+html.theme-gelly-light .win7-glass,
+html.theme-gelly-light .win7-window-active {
+  background:
+    radial-gradient(95% 70% at 12% 4%, rgba(6, 182, 212, 0.20) 0%, transparent 55%),
+    radial-gradient(85% 65% at 90% 18%, rgba(244, 114, 182, 0.16) 0%, transparent 55%),
+    radial-gradient(100% 75% at 50% 98%, rgba(167, 139, 250, 0.16) 0%, transparent 60%),
+    linear-gradient(150deg, rgba(255, 255, 255, 0.92) 0%, var(--win-glass-bg, rgba(240, 251, 255, 0.78)) 38%, var(--win-glass-bg-dark, rgba(228, 242, 254, 0.86)) 100%) !important;
+  background-color: transparent !important;
+  color: #0f172a !important;
+  -webkit-backdrop-filter: blur(var(--win-glass-blur, 38px)) saturate(225%) !important;
+  backdrop-filter: blur(var(--win-glass-blur, 38px)) saturate(225%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.95) !important;
+  box-shadow:
+    0 26px 60px rgba(8, 145, 178, 0.20),
+    0 6px 20px rgba(168, 85, 247, 0.10),
+    inset 0 3px 5px #ffffff,
+    inset 0 16px 28px rgba(255, 255, 255, 0.65),
+    inset 0 -4px 14px rgba(6, 182, 212, 0.20) !important;
+}
+
+html.theme-gelly-light .win7-titlebar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(224, 247, 255, 0.76) 100%) !important;
+  border-bottom: 1px solid rgba(6, 182, 212, 0.16) !important;
+  box-shadow: inset 0 2px 3px #ffffff !important;
+  color: #0f172a !important;
+  -webkit-backdrop-filter: blur(30px) saturate(210%) !important;
+  backdrop-filter: blur(30px) saturate(210%) !important;
+}
+
+html.theme-gelly-light .win7-subbar {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(226, 246, 255, 0.70) 100%) !important;
+  border-bottom: 1px solid rgba(6, 182, 212, 0.12) !important;
+  color: #0f172a !important;
+}
+
+html.theme-gelly-light .win7-body-container {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.44) 0%, rgba(228, 245, 255, 0.56) 100%) !important;
+}
+
+html.theme-gelly-light .win7-popover-glass {
+  background:
+    radial-gradient(90% 60% at 15% 0%, rgba(6, 182, 212, 0.14) 0%, transparent 55%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.96) 0%, rgba(235, 249, 255, 0.92) 100%) !important;
+  background-color: transparent !important;
+  color: #0f172a !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.96) !important;
+  box-shadow:
+    0 22px 54px rgba(8, 145, 178, 0.22),
+    inset 0 2px 3px #ffffff,
+    inset 0 -3px 10px rgba(6, 182, 212, 0.14) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(215%) !important;
+  backdrop-filter: blur(36px) saturate(215%) !important;
+}
+
+html.theme-gelly-light .taligent-chat-well,
+html.theme-gelly-light .taligent-input-well {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.84) 0%, rgba(230, 247, 255, 0.68) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.90) !important;
+  box-shadow:
+    inset 0 2px 4px #ffffff,
+    inset 0 -3px 10px rgba(6, 182, 212, 0.14),
+    0 10px 28px rgba(8, 145, 178, 0.10) !important;
+  backdrop-filter: blur(24px) saturate(195%);
+}
+
+html.theme-gelly-light .taligent-input-well:hover {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(236, 250, 255, 0.84) 100%) !important;
+  border-color: rgba(8, 145, 178, 0.36) !important;
+}
+
+html.theme-gelly-light .taligent-user-bubble {
+  background: linear-gradient(135deg, #06b6d4 0%, #2563eb 55%, #9333ea 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  color: #ffffff !important;
+  box-shadow:
+    0 10px 24px rgba(8, 145, 178, 0.26),
+    inset 0 3px 5px rgba(255, 255, 255, 0.65),
+    inset 0 -3px 8px rgba(30, 58, 138, 0.30) !important;
+}
+
+html.theme-gelly-light .taligent-assistant-bubble,
+html.theme-gelly-light .taligent-hover-toolbar,
+html.theme-gelly-light .glass-card {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.90) 0%, rgba(235, 248, 255, 0.78) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.92) !important;
+  color: #0f172a !important;
+  box-shadow:
+    inset 0 2px 4px #ffffff,
+    inset 0 -2px 8px rgba(6, 182, 212, 0.12),
+    0 6px 20px rgba(8, 145, 178, 0.08) !important;
+}

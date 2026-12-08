@@ -511,7 +511,7 @@ export default function SpotlightInputBar({
       {/* Main Neutral Glass Input Container - clean, transparent, no colored border */}
       <div 
         style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.45)' }}
-        className="rounded-3xl bg-black/40 hover:bg-black/50 border border-white/10 hover:border-white/20 backdrop-blur-2xl p-3.5 flex flex-col gap-2 transition-all duration-200"
+        className="taligent-input-well rounded-3xl bg-black/40 hover:bg-black/50 border border-white/10 hover:border-white/20 backdrop-blur-2xl p-3.5 flex flex-col gap-2 transition-all duration-200"
       >
         
         {/* Attached Files & Real Screen Thumbnails */}
@@ -683,7 +683,7 @@ export default function SpotlightInputBar({
                 type="button"
                 onClick={handleSend}
                 style={{ backgroundColor: "var(--color-brand)", boxShadow: "0 0 15px var(--color-brand)" }}
-                className="ml-1 w-9 h-9 rounded-full text-white flex items-center justify-center hover:opacity-90 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                className="taligent-keep-light-text ml-1 w-9 h-9 rounded-full text-white flex items-center justify-center hover:opacity-90 hover:scale-105 active:scale-95 transition-all cursor-pointer"
                 title={t('scheduleMessageTooltip')}
               >
                 <FiSend size={15} className="-ml-0.5" />
@@ -694,7 +694,7 @@ export default function SpotlightInputBar({
                 key="stop-btn"
                 type="button"
                 onClick={onStopExecution}
-                className="ml-1 w-9 h-9 rounded-full bg-red-600 hover:bg-red-500 text-white flex items-center justify-center shadow-[0_0_15px_rgba(239,68,68,0.7)] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                className="taligent-keep-light-text ml-1 w-9 h-9 rounded-full bg-red-600 hover:bg-red-500 text-white flex items-center justify-center shadow-[0_0_15px_rgba(239,68,68,0.7)] hover:scale-105 active:scale-95 transition-all cursor-pointer"
                 title={t('stopExecution')}
               >
                 <FiSquare size={13} />
@@ -704,7 +704,7 @@ export default function SpotlightInputBar({
                 key="send-btn"
                 type="button"
                 onClick={handleSend}
-                style={{ backgroundColor: "var(--color-brand)", boxShadow: "0 0 15px var(--color-brand)" }} className="ml-1 w-9 h-9 rounded-full text-white flex items-center justify-center hover:opacity-90 hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                style={{ backgroundColor: "var(--color-brand)", boxShadow: "0 0 15px var(--color-brand)" }} className="taligent-keep-light-text ml-1 w-9 h-9 rounded-full text-white flex items-center justify-center hover:opacity-90 hover:scale-105 active:scale-95 transition-all cursor-pointer"
                 title={t('send')}
               >
                 <FiSend size={15} className="-ml-0.5" />

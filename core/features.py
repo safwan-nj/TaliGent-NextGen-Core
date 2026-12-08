@@ -21,6 +21,7 @@ DEFAULT_PRO_FLAGS: Dict[str, bool] = {
     "voice_cloning_xtts": False,   # Local XTTS-v2 voice cloning (WhatsApp & Voice Studio)
     "elevenlabs_tts": False,       # Cloud ElevenLabs HD TTS integration (WhatsApp & Voice Studio)
     "pro_brain_packs": False,      # Pre-distilled BrainDB Playbook & Skill packs
+    "pro_themes": False,           # Exclusive Pro Glassmorphism UI themes (glass-morphism-light & glass-morphism-dark)
 }
 
 

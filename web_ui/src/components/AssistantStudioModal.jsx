@@ -8,15 +8,37 @@ import {
 import { CHARACTERS, SOULS as BUILTIN_SOULS } from '../constants/characters.js';
 import { useTheme, applyGlobalUiFontSize } from '../context/ThemeContext';
 import { useI18n } from '../hooks/useI18n.js';
+import { ProBadge, ProFeatureBanner } from './ProBadge.jsx';
 
 export default function AssistantStudioModal({ 
   isOpen, 
   onClose, 
   activeAssistant, 
-  onSaveAssistant 
+  onSaveAssistant,
+  proStatus = null,
+  isBackendConnected = false
 }) {
-  const { brandColor, setBrandColor, PRESET_COLORS, PRESET_THEMES = [], glassOpacity, setGlassOpacity } = useTheme();
+  const {
+    brandColor,
+    setBrandColor,
+    themeId,
+    selectTheme,
+    proThemesUnlocked,
+    CORE_PRESET_THEMES = [],
+    PRO_GLASS_THEMES = [],
+    PRESET_COLORS,
+    glassOpacity,
+    setGlassOpacity
+  } = useTheme();
   const { t, lang } = useI18n();
+  const hasProThemes = isBackendConnected
+    ? Boolean(proStatus?.features?.pro_themes || proStatus?.is_pro)
+    : Boolean(proStatus?.features?.pro_themes || proStatus?.is_pro || proThemesUnlocked);
+  const [showProThemeLockNotice, setShowProThemeLockNotice] = useState(false);
+
+  useEffect(() => {
+    if (hasProThemes) setShowProThemeLockNotice(false);
+  }, [hasProThemes]);
 
   // Assistant & Character State
   const [assistantName, setAssistantName] = useState(APP_CONFIG.DEFAULT_ASSISTANT.name);
@@ -184,9 +206,14 @@ export default function AssistantStudioModal({
     const defSoul = BUILTIN_SOULS.find(s => s.id === APP_CONFIG.DEFAULT_ASSISTANT.soul_id) || BUILTIN_SOULS[0];
 
     // 1. Reset theme, brand color & glass opacity
+    if (typeof selectTheme === 'function') {
+      selectTheme(APP_CONFIG.THEME.DEFAULT_THEME_ID, true);
+    }
     setBrandColor(APP_CONFIG.THEME.DEFAULT_BRAND_COLOR);
     setGlassOpacity(APP_CONFIG.THEME.DEFAULT_GLASS_OPACITY);
+    setShowProThemeLockNotice(false);
     localStorage.removeItem('safi-ui-brand');
+    localStorage.removeItem('safi-ui-theme-id');
     localStorage.removeItem('safi-ui-glass-opacity');
 
     // 2. Reset assistant identity & character to APP_CONFIG defaults
@@ -246,6 +273,7 @@ export default function AssistantStudioModal({
       avatar_file: selectedCharacter?.file || 'char_00_droplet.png',
       soul_id: selectedSoul?.id || 'playful',
       soul_name: (lang === 'ar' ? (selectedSoul?.nameAr || selectedSoul?.name) : selectedSoul?.name) || t('studioDefaultSoulFallback'),
+      theme_id: themeId,
       theme_color: brandColor,
       droplet_size: dropletSize,
       chat_font_size: finalFont,
@@ -386,7 +414,7 @@ export default function AssistantStudioModal({
                 </div>
               </div>
               <div className="text-[11px] text-slate-400 bg-white/5 px-3 py-1.5 rounded-lg border border-white/5 text-center">
-                {t('studioActiveTheme')} <span className="font-bold text-white">{brandColor}</span>
+                {t('studioActiveTheme')} <span className="font-bold text-white">{PRO_GLASS_THEMES.some(p => p.id === themeId) ? themeId : brandColor}</span>
               </div>
             </div>
 
@@ -681,19 +709,131 @@ export default function AssistantStudioModal({
               <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
                 <span className="text-xs text-slate-400">{t('studioThemeLabel')}</span>
                 <div className="flex items-center gap-1.5">
-                  {(PRESET_THEMES || PRESET_COLORS).map((color) => (
-                    <button
-                      key={color.hex}
-                      onClick={() => setBrandColor(color.hex)}
-                      className={`w-5 h-5 rounded-full transition-transform cursor-pointer ${
-                        brandColor?.toLowerCase() === color.hex.toLowerCase() ? 'scale-125 ring-2 ring-white' : 'opacity-70 hover:opacity-100'
-                      }`}
-                      style={{ backgroundColor: color.hex }}
-                      title={lang === 'ar' ? (color.nameAr || color.name) : color.name}
-                    />
-                  ))}
+                  {(CORE_PRESET_THEMES.length ? CORE_PRESET_THEMES : PRESET_COLORS).map((color) => {
+                    const isProGlassActive = PRO_GLASS_THEMES.some(p => p.id === themeId);
+                    const isColorActive = !isProGlassActive && brandColor?.toLowerCase() === color.hex.toLowerCase();
+                    return (
+                      <button
+                        key={color.id || color.hex}
+                        type="button"
+                        onClick={() => {
+                          setShowProThemeLockNotice(false);
+                          setBrandColor(color.hex);
+                        }}
+                        className={`w-5 h-5 rounded-full transition-transform cursor-pointer ${
+                          isColorActive ? 'scale-125 ring-2 ring-white' : 'opacity-70 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: color.hex }}
+                        title={lang === 'ar' ? (color.nameAr || color.name) : color.name}
+                      />
+                    );
+                  })}
                 </div>
               </div>
+            </div>
+
+            {/* Exclusive Pro Glassmorphism Themes (glass-morphism-light & glass-morphism-dark) */}
+            <div className="mt-4 pt-3 border-t border-white/5 space-y-2.5">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-300">
+                    {t('studioProGlassThemesLabel')}
+                  </span>
+                  <ProBadge locked={!hasProThemes} />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {PRO_GLASS_THEMES.map((theme) => {
+                  const isActive = hasProThemes && themeId === theme.id;
+                  const isLightCard = Boolean(theme.isLight);
+                  const isGellyCard = String(theme.variant || '').startsWith('gelly-');
+                  const displayName = lang === 'ar'
+                    ? (theme.nameAr || theme.name)
+                    : lang === 'de'
+                      ? (theme.nameDe || theme.name)
+                      : theme.name;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      onClick={() => {
+                        if (!hasProThemes) {
+                          setShowProThemeLockNotice(true);
+                          return;
+                        }
+                        setShowProThemeLockNotice(false);
+                        selectTheme(theme, true);
+                      }}
+                      className={`p-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer text-start ${
+                        isActive
+                          ? 'card-brand-active border-brand'
+                          : hasProThemes
+                            ? 'bg-white/5 border-white/10 hover:border-brand hover:bg-white/10'
+                            : 'bg-white/[0.03] border-amber-500/25 hover:border-amber-400/50 opacity-85'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`relative w-9 h-9 shrink-0 border flex items-center justify-center ${
+                            isGellyCard ? 'rounded-2xl' : 'rounded-xl shadow-inner'
+                          }`}
+                          style={
+                            isGellyCard
+                              ? (isLightCard
+                                  ? {
+                                      background: 'linear-gradient(135deg, rgba(255,255,255,0.96) 0%, rgba(165,243,252,0.88) 55%, rgba(244,114,182,0.45) 100%)',
+                                      borderColor: 'rgba(255, 255, 255, 0.95)',
+                                      boxShadow: 'inset 0 2px 3px #fff, inset 0 -2px 5px rgba(6,182,212,0.35), 0 4px 12px rgba(6,182,212,0.22)'
+                                    }
+                                  : {
+                                      background: 'linear-gradient(135deg, rgba(34,211,238,0.45) 0%, rgba(168,85,247,0.65) 55%, rgba(236,72,153,0.55) 100%)',
+                                      borderColor: 'rgba(232, 121, 249, 0.60)',
+                                      boxShadow: 'inset 0 2px 3px rgba(255,255,255,0.55), inset 0 -2px 5px rgba(34,211,238,0.35), 0 4px 12px rgba(168,85,247,0.32)'
+                                    })
+                              : (isLightCard
+                                  ? {
+                                      background: 'linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(219,234,254,0.9) 100%)',
+                                      borderColor: 'rgba(37, 99, 235, 0.35)'
+                                    }
+                                  : {
+                                      background: 'linear-gradient(135deg, rgba(30,41,59,0.9) 0%, rgba(15,23,42,0.98) 100%)',
+                                      borderColor: 'rgba(125, 211, 252, 0.45)'
+                                    })
+                          }
+                        >
+                          {isGellyCard && (
+                            <span className="absolute top-1 left-1.5 w-2 h-1 rounded-full bg-white/85 pointer-events-none" />
+                          )}
+                          <span
+                            className="w-3.5 h-3.5 rounded-full"
+                            style={{ backgroundColor: theme.hex, boxShadow: `0 0 8px ${theme.hex}` }}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-200 truncate">
+                            {displayName}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-400 truncate">
+                            {theme.id}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <ProBadge locked={!hasProThemes} />
+                        {isActive && <FiCheck size={14} style={{ color: 'var(--color-brand)' }} />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {showProThemeLockNotice && !hasProThemes && (
+                <ProFeatureBanner
+                  title={t('studioProThemeLockedTitle')}
+                  description={t('studioProThemeLockedDesc')}
+                />
+              )}
             </div>
           </section>
 
@@ -722,7 +862,7 @@ export default function AssistantStudioModal({
           
             <button
               onClick={handleSave}
-              style={{ background: "linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand-dark) 100%)", boxShadow: "0 4px 15px var(--color-brand-glow)" }} className="px-6 py-2 rounded-xl text-xs font-bold text-white transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 hover:brightness-110"
+              style={{ background: "linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand-dark) 100%)", boxShadow: "0 4px 15px var(--color-brand-glow)" }} className="taligent-keep-light-text px-6 py-2 rounded-xl text-xs font-bold text-white transition-all cursor-pointer flex items-center gap-1.5 active:scale-95 hover:brightness-110"
             >
               <FiSave size={14} />
               <span>{t('studioSaveApply')}</span>
@@ -796,7 +936,7 @@ export default function AssistantStudioModal({
               <button 
                 onClick={handleCreateNewSoul}
                 disabled={!newSoulName.trim()}
-                style={{ background: "linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand-dark) 100%)" }} className="px-4 py-1.5 rounded-lg disabled:opacity-50 text-xs font-semibold text-white cursor-pointer hover:brightness-110"
+                style={{ background: "linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand-dark) 100%)" }} className="taligent-keep-light-text px-4 py-1.5 rounded-lg disabled:opacity-50 text-xs font-semibold text-white cursor-pointer hover:brightness-110"
               >
                 {t('studioAddSoul')}
               </button>

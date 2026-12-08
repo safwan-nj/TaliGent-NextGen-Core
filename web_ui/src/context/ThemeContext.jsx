@@ -1,5 +1,5 @@
 import { APP_CONFIG } from '../constants/config.js';
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 
 const ThemeContext = createContext()
 
@@ -25,7 +25,7 @@ function darken(hex, pct) {
   return rgbToHex(r * (1 - pct), g * (1 - pct), b * (1 - pct))
 }
 
-export const PRESET_THEMES = [
+export const CORE_PRESET_THEMES = [
   {
     id: 'safi_aero_blue',
     name: 'Safi Aero Blue',
@@ -98,14 +98,203 @@ export const PRESET_THEMES = [
   },
 ]
 
-export const PRESET_COLORS = PRESET_THEMES.map(t => ({ name: t.name, hex: t.hex, id: t.id }))
+export const PRO_GLASS_THEMES = [
+  {
+    id: 'glass-morphism-light',
+    name: 'Glassmorphism Light',
+    nameAr: 'زجاج مورفيزم فاتح (Glass Light)',
+    nameDe: 'Glasmorphismus Hell',
+    hex: '#2563eb',
+    accent: '#0ea5e9',
+    proOnly: true,
+    isLight: true,
+    variant: 'glass-light'
+  },
+  {
+    id: 'glass-morphism-dark',
+    name: 'Glassmorphism Dark',
+    nameAr: 'زجاج مورفيزم داكن (Glass Dark)',
+    nameDe: 'Glasmorphismus Dunkel',
+    hex: '#38bdf8',
+    accent: '#6366f1',
+    proOnly: true,
+    isLight: false,
+    variant: 'glass-dark'
+  },
+  {
+    id: 'gelly-glass-light',
+    name: 'Gelly Glass Light',
+    nameAr: 'زجاج جيلي سائل فاتح (Gelly Light)',
+    nameDe: 'Gelly-Glas Hell',
+    hex: '#0891b2',
+    accent: '#ec4899',
+    proOnly: true,
+    isLight: true,
+    variant: 'gelly-light'
+  },
+  {
+    id: 'gelly-glass-dark',
+    name: 'Gelly Glass Dark',
+    nameAr: 'زجاج جيلي سائل داكن (Gelly Dark)',
+    nameDe: 'Gelly-Glas Dunkel',
+    hex: '#c084fc',
+    accent: '#22d3ee',
+    proOnly: true,
+    isLight: false,
+    variant: 'gelly-dark'
+  },
+]
 
-function applyAeroGlassTheme(hex, opacity = 90) {
+export const PRESET_THEMES = [...CORE_PRESET_THEMES, ...PRO_GLASS_THEMES]
+
+export const PRESET_COLORS = CORE_PRESET_THEMES.map(t => ({ name: t.name, hex: t.hex, id: t.id }))
+
+function applyAeroGlassTheme(hex, opacity = 90, activeThemeId = '') {
   const root = document.documentElement
-  const { r, g, b } = hexToRgb(hex)
-
-  // Direct opacity factor from slider (0.20 to 1.0)
   const opNormalized = Math.max(0.20, Math.min(1.0, opacity / 100))
+
+  const isGlassLight = activeThemeId === 'glass-morphism-light'
+  const isGlassDark = activeThemeId === 'glass-morphism-dark'
+  const isGellyLight = activeThemeId === 'gelly-glass-light'
+  const isGellyDark = activeThemeId === 'gelly-glass-dark'
+  root.dataset.taligentTheme = activeThemeId || ''
+  root.classList.toggle('theme-glass-morphism', isGlassLight || isGlassDark)
+  root.classList.toggle('theme-glass-light', isGlassLight)
+  root.classList.toggle('theme-glass-dark', isGlassDark)
+  root.classList.toggle('theme-gelly-glass', isGellyLight || isGellyDark)
+  root.classList.toggle('theme-gelly-light', isGellyLight)
+  root.classList.toggle('theme-gelly-dark', isGellyDark)
+  root.classList.toggle('theme-light-surface', isGlassLight || isGellyLight)
+
+  if (isGlassLight) {
+    const lightHex = '#2563eb'
+    const { r, g, b } = hexToRgb(lightHex)
+    root.style.setProperty('--color-brand', lightHex)
+    root.style.setProperty('--color-brand-rgb', `${r} ${g} ${b}`)
+    root.style.setProperty('--color-brand-dark', '#1d4ed8')
+    root.style.setProperty('--color-brand-darker', '#1e40af')
+    root.style.setProperty('--color-brand-light', '#0369a1')
+    root.style.setProperty('--color-brand-bg-dark', 'rgba(37, 99, 235, 0.11)')
+    root.style.setProperty('--color-brand-border', 'rgba(37, 99, 235, 0.30)')
+    root.style.setProperty('--color-brand-border-active', 'rgba(37, 99, 235, 0.62)')
+    root.style.setProperty('--color-brand-glow', 'rgba(37, 99, 235, 0.18)')
+    root.style.setProperty('--color-brand-glow-lg', 'rgba(14, 165, 233, 0.28)')
+
+    const bgAlpha = (0.48 + opNormalized * 0.42).toFixed(2)
+    const darkBgAlpha = (0.58 + opNormalized * 0.36).toFixed(2)
+    root.style.setProperty('--win-glass-bg', `rgba(245, 249, 255, ${bgAlpha})`)
+    root.style.setProperty('--win-glass-bg-dark', `rgba(230, 238, 250, ${darkBgAlpha})`)
+    root.style.setProperty('--win-body-bg', 'rgba(255, 255, 255, 0.65)')
+    root.style.setProperty('--win-subbar-bg', 'rgba(238, 244, 252, 0.78)')
+    root.style.setProperty('--win-glass-border', 'rgba(15, 23, 42, 0.14)')
+    root.style.setProperty('--win-glass-border-active', 'rgba(37, 99, 235, 0.35)')
+    root.style.setProperty('--win-accent', lightHex)
+    root.style.setProperty('--win-icon-color', '#0369a1')
+    root.style.setProperty('--win-glass-blur', '36px')
+
+    root.style.setProperty('--color-text-main', '#0f172a')
+    root.style.setProperty('--color-text-soft', '#334155')
+    root.style.setProperty('--color-text-faint', '#64748b')
+    return
+  }
+
+  if (isGlassDark) {
+    const darkHex = '#38bdf8'
+    const { r, g, b } = hexToRgb(darkHex)
+    root.style.setProperty('--color-brand', darkHex)
+    root.style.setProperty('--color-brand-rgb', `${r} ${g} ${b}`)
+    root.style.setProperty('--color-brand-dark', '#0284c7')
+    root.style.setProperty('--color-brand-darker', '#0369a1')
+    root.style.setProperty('--color-brand-light', '#7dd3fc')
+    root.style.setProperty('--color-brand-bg-dark', 'rgba(56, 189, 248, 0.16)')
+    root.style.setProperty('--color-brand-border', 'rgba(56, 189, 248, 0.34)')
+    root.style.setProperty('--color-brand-border-active', 'rgba(125, 211, 252, 0.65)')
+    root.style.setProperty('--color-brand-glow', 'rgba(56, 189, 248, 0.24)')
+    root.style.setProperty('--color-brand-glow-lg', 'rgba(99, 102, 241, 0.36)')
+
+    const bgAlpha = (0.22 + opNormalized * 0.56).toFixed(2)
+    const darkBgAlpha = (0.32 + opNormalized * 0.56).toFixed(2)
+    root.style.setProperty('--win-glass-bg', `rgba(15, 21, 36, ${bgAlpha})`)
+    root.style.setProperty('--win-glass-bg-dark', `rgba(8, 12, 22, ${darkBgAlpha})`)
+    root.style.setProperty('--win-body-bg', `rgba(12, 18, 32, ${bgAlpha})`)
+    root.style.setProperty('--win-subbar-bg', `rgba(10, 15, 28, ${darkBgAlpha})`)
+    root.style.setProperty('--win-glass-border', 'rgba(255, 255, 255, 0.24)')
+    root.style.setProperty('--win-glass-border-active', 'rgba(255, 255, 255, 0.44)')
+    root.style.setProperty('--win-accent', darkHex)
+    root.style.setProperty('--win-icon-color', '#bae6fd')
+    root.style.setProperty('--win-glass-blur', '36px')
+
+    root.style.setProperty('--color-text-main', '#f8fafc')
+    root.style.setProperty('--color-text-soft', '#cbd5e1')
+    root.style.setProperty('--color-text-faint', '#94a3b8')
+    return
+  }
+
+  if (isGellyLight) {
+    const gellyLightHex = '#0891b2'
+    const { r, g, b } = hexToRgb(gellyLightHex)
+    root.style.setProperty('--color-brand', gellyLightHex)
+    root.style.setProperty('--color-brand-rgb', `${r} ${g} ${b}`)
+    root.style.setProperty('--color-brand-dark', '#0e7490')
+    root.style.setProperty('--color-brand-darker', '#155e75')
+    root.style.setProperty('--color-brand-light', '#0e7490')
+    root.style.setProperty('--color-brand-bg-dark', 'rgba(6, 182, 212, 0.13)')
+    root.style.setProperty('--color-brand-border', 'rgba(6, 182, 212, 0.36)')
+    root.style.setProperty('--color-brand-border-active', 'rgba(14, 165, 233, 0.70)')
+    root.style.setProperty('--color-brand-glow', 'rgba(6, 182, 212, 0.24)')
+    root.style.setProperty('--color-brand-glow-lg', 'rgba(236, 72, 153, 0.28)')
+
+    const bgAlpha = (0.44 + opNormalized * 0.42).toFixed(2)
+    const darkBgAlpha = (0.54 + opNormalized * 0.36).toFixed(2)
+    root.style.setProperty('--win-glass-bg', `rgba(240, 251, 255, ${bgAlpha})`)
+    root.style.setProperty('--win-glass-bg-dark', `rgba(228, 242, 254, ${darkBgAlpha})`)
+    root.style.setProperty('--win-body-bg', 'rgba(255, 255, 255, 0.58)')
+    root.style.setProperty('--win-subbar-bg', 'rgba(232, 248, 255, 0.72)')
+    root.style.setProperty('--win-glass-border', 'rgba(6, 182, 212, 0.24)')
+    root.style.setProperty('--win-glass-border-active', 'rgba(14, 165, 233, 0.48)')
+    root.style.setProperty('--win-accent', gellyLightHex)
+    root.style.setProperty('--win-icon-color', '#0e7490')
+    root.style.setProperty('--win-glass-blur', '38px')
+
+    root.style.setProperty('--color-text-main', '#0f172a')
+    root.style.setProperty('--color-text-soft', '#334155')
+    root.style.setProperty('--color-text-faint', '#64748b')
+    return
+  }
+
+  if (isGellyDark) {
+    const gellyDarkHex = '#a855f7'
+    const { r, g, b } = hexToRgb(gellyDarkHex)
+    root.style.setProperty('--color-brand', gellyDarkHex)
+    root.style.setProperty('--color-brand-rgb', `${r} ${g} ${b}`)
+    root.style.setProperty('--color-brand-dark', '#7e22ce')
+    root.style.setProperty('--color-brand-darker', '#6b21a8')
+    root.style.setProperty('--color-brand-light', '#e879f9')
+    root.style.setProperty('--color-brand-bg-dark', 'rgba(168, 85, 247, 0.18)')
+    root.style.setProperty('--color-brand-border', 'rgba(192, 132, 252, 0.38)')
+    root.style.setProperty('--color-brand-border-active', 'rgba(34, 211, 238, 0.72)')
+    root.style.setProperty('--color-brand-glow', 'rgba(168, 85, 247, 0.28)')
+    root.style.setProperty('--color-brand-glow-lg', 'rgba(34, 211, 238, 0.36)')
+
+    const bgAlpha = (0.20 + opNormalized * 0.54).toFixed(2)
+    const darkBgAlpha = (0.30 + opNormalized * 0.54).toFixed(2)
+    root.style.setProperty('--win-glass-bg', `rgba(20, 14, 42, ${bgAlpha})`)
+    root.style.setProperty('--win-glass-bg-dark', `rgba(11, 9, 26, ${darkBgAlpha})`)
+    root.style.setProperty('--win-body-bg', `rgba(16, 12, 36, ${bgAlpha})`)
+    root.style.setProperty('--win-subbar-bg', `rgba(14, 10, 30, ${darkBgAlpha})`)
+    root.style.setProperty('--win-glass-border', 'rgba(232, 121, 249, 0.28)')
+    root.style.setProperty('--win-glass-border-active', 'rgba(103, 232, 249, 0.50)')
+    root.style.setProperty('--win-accent', '#c084fc')
+    root.style.setProperty('--win-icon-color', '#f0abfc')
+    root.style.setProperty('--win-glass-blur', '38px')
+
+    root.style.setProperty('--color-text-main', '#faf5ff')
+    root.style.setProperty('--color-text-soft', '#e2e8f0')
+    root.style.setProperty('--color-text-faint', '#a78bfa')
+    return
+  }
+
+  const { r, g, b } = hexToRgb(hex)
 
   // 1. Core Color Variables
   root.style.setProperty('--color-brand', hex)
@@ -141,6 +330,10 @@ function applyAeroGlassTheme(hex, opacity = 90) {
   root.style.setProperty('--win-accent', hex)
   root.style.setProperty('--win-icon-color', lighten(hex, 0.2))
   root.style.setProperty('--win-glass-blur', '20px')
+
+  root.style.setProperty('--color-text-main', '#f1f5f9')
+  root.style.setProperty('--color-text-soft', '#94a3b8')
+  root.style.setProperty('--color-text-faint', '#64748b')
 }
 
 export function applyGlobalUiFontSize(pxVal) {
@@ -171,7 +364,32 @@ export function ThemeProvider({ children }) {
     return APP_CONFIG.DEFAULT_ASSISTANT.chat_font_size || 14;
   })
 
-  const [brandColor, setBrandColor] = useState(() => {
+  const [proThemesUnlocked, setProThemesUnlocked] = useState(() => {
+    try { return localStorage.getItem('taligent_pro_themes_unlocked') === 'true'; } catch { return false; }
+  })
+
+  const [themeId, setThemeId] = useState(() => {
+    try {
+      const savedId = localStorage.getItem('safi-ui-theme-id');
+      if (savedId) {
+        const found = PRESET_THEMES.find(t => t.id === savedId);
+        if (found) {
+          if (found.proOnly && localStorage.getItem('taligent_pro_themes_unlocked') === 'false') {
+            return APP_CONFIG.THEME.DEFAULT_THEME_ID;
+          }
+          return found.id;
+        }
+      }
+      const savedBrand = localStorage.getItem('safi-ui-brand');
+      if (savedBrand) {
+        const matched = CORE_PRESET_THEMES.find(t => t.hex.toLowerCase() === savedBrand.toLowerCase());
+        if (matched) return matched.id;
+      }
+    } catch {}
+    return APP_CONFIG.THEME.DEFAULT_THEME_ID;
+  })
+
+  const [brandColor, setBrandColorState] = useState(() => {
     const saved = localStorage.getItem('safi-ui-brand')
     if (saved && saved.toLowerCase() === '#94a3b8') return '#737378'
     return saved || APP_CONFIG.THEME.DEFAULT_BRAND_COLOR
@@ -181,6 +399,46 @@ export function ThemeProvider({ children }) {
     const saved = localStorage.getItem('safi-ui-glass-opacity')
     return saved ? Number(saved) : APP_CONFIG.THEME.DEFAULT_GLASS_OPACITY // Default 90% opacity (solid, clean, gorgeous)
   })
+
+  const setBrandColor = useCallback((hex) => {
+    if (!hex) return;
+    setBrandColorState(hex);
+    const matched = CORE_PRESET_THEMES.find(t => t.hex.toLowerCase() === String(hex).toLowerCase());
+    const nextId = matched ? matched.id : 'custom';
+    setThemeId(nextId);
+    setDark(true);
+    try { localStorage.setItem('safi-ui-theme-id', nextId); } catch {}
+  }, []);
+
+  const selectTheme = useCallback((themeOrId, allowPro = proThemesUnlocked) => {
+    const id = typeof themeOrId === 'string' ? themeOrId : themeOrId?.id;
+    const theme = PRESET_THEMES.find(t => t.id === id);
+    if (!theme) return false;
+    if (theme.proOnly && !allowPro) return false;
+    setThemeId(theme.id);
+    setBrandColorState(theme.hex);
+    setDark(!theme.isLight);
+    try { localStorage.setItem('safi-ui-theme-id', theme.id); } catch {}
+    return true;
+  }, [proThemesUnlocked]);
+
+  const syncProThemeAccess = useCallback((unlocked) => {
+    const isUnlocked = Boolean(unlocked);
+    setProThemesUnlocked(isUnlocked);
+    try { localStorage.setItem('taligent_pro_themes_unlocked', isUnlocked ? 'true' : 'false'); } catch {}
+    if (!isUnlocked) {
+      setThemeId(prev => {
+        if (PRO_GLASS_THEMES.some(t => t.id === prev)) {
+          const fallbackId = APP_CONFIG.THEME.DEFAULT_THEME_ID;
+          setBrandColorState(APP_CONFIG.THEME.DEFAULT_BRAND_COLOR);
+          setDark(true);
+          try { localStorage.setItem('safi-ui-theme-id', fallbackId); } catch {}
+          return fallbackId;
+        }
+        return prev;
+      });
+    }
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement
@@ -193,14 +451,15 @@ export function ThemeProvider({ children }) {
   }, [dark])
 
   useEffect(() => {
-    applyAeroGlassTheme(brandColor, glassOpacity)
+    applyAeroGlassTheme(brandColor, glassOpacity, themeId)
     localStorage.setItem('safi-ui-brand', brandColor)
     localStorage.setItem('safi-ui-glass-opacity', String(glassOpacity))
+    try { localStorage.setItem('safi-ui-theme-id', themeId); } catch {}
     // Reset window opacity to 1.0 so OS window doesn't leak plain transparent ghosting
     if (window.electronAPI?.setSpotlightOpacity) {
       window.electronAPI.setSpotlightOpacity(1.0);
     }
-  }, [brandColor, glassOpacity])
+  }, [brandColor, glassOpacity, themeId])
 
   useEffect(() => {
     applyGlobalUiFontSize(uiFontSize);
@@ -221,7 +480,11 @@ export function ThemeProvider({ children }) {
   useEffect(() => {
     const handleStorage = (e) => {
       if (e.key === 'safi-ui-brand' && e.newValue) {
-        setBrandColor(e.newValue);
+        setBrandColorState(e.newValue);
+      } else if (e.key === 'safi-ui-theme-id' && e.newValue) {
+        setThemeId(e.newValue);
+      } else if (e.key === 'taligent_pro_themes_unlocked' && e.newValue !== null) {
+        setProThemesUnlocked(e.newValue === 'true');
       } else if (e.key === 'safi-ui-glass-opacity' && e.newValue) {
         const op = Number(e.newValue);
         if (!isNaN(op)) setGlassOpacity(op);
@@ -242,6 +505,10 @@ export function ThemeProvider({ children }) {
     <ThemeContext.Provider value={{ 
       dark, 
       toggle, 
+      themeId,
+      selectTheme,
+      proThemesUnlocked,
+      syncProThemeAccess,
       brandColor, 
       setBrandColor, 
       glassOpacity, 
@@ -249,7 +516,9 @@ export function ThemeProvider({ children }) {
       uiFontSize,
       setUiFontSize,
       PRESET_COLORS, 
-      PRESET_THEMES 
+      PRESET_THEMES,
+      CORE_PRESET_THEMES,
+      PRO_GLASS_THEMES
     }}>
       {children}
     </ThemeContext.Provider>

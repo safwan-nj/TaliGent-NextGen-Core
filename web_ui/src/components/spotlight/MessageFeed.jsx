@@ -787,10 +787,10 @@ export default function MessageFeed({
                   }
                   className={`w-full rounded-3xl p-4 shadow-lg relative transition-all ${
                     isUser
-                      ? 'text-white rounded-tr-md shadow-md'
+                      ? 'taligent-user-bubble text-white rounded-tr-md shadow-md'
                       : isErrorNotice
                         ? 'bg-rose-950/80 border border-rose-500/40 text-rose-100 rounded-tl-md backdrop-blur-md shadow-[0_4px_20px_rgba(244,63,94,0.15)]'
-                        : 'border text-slate-100 rounded-tl-md backdrop-blur-md'
+                        : 'taligent-assistant-bubble border text-slate-100 rounded-tl-md backdrop-blur-md'
                   }`}
                 >
                   {/* Live Steering Badge when user clicked Send Immediately on a scheduled message */}
@@ -889,7 +889,7 @@ export default function MessageFeed({
 
               {/* Action Toolbar on Hover (positioned cleanly below the bubble so it never covers message text) */}
               {Boolean(typeof msg.content === 'string' ? msg.content.trim() : msg.content) && (
-                <div className={`mt-1 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150 ${isUser ? 'self-end' : 'self-start'} bg-[#120f1e]/90 border border-white/10 rounded-xl px-2 py-0.5 shadow-lg`}>
+                <div className={`taligent-hover-toolbar mt-1 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150 ${isUser ? 'self-end' : 'self-start'} bg-[#120f1e]/90 border border-white/10 rounded-xl px-2 py-0.5 shadow-lg`}>
                   <button
                     type="button"
                     onClick={() => handleCopy(typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content), msgId)}

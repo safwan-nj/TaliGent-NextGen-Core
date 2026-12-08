@@ -11,9 +11,11 @@ import DropletDesktopView from './components/DropletDesktopView.jsx';
 import ScreenGlowOverlay from './components/ScreenGlowOverlay.jsx';
 import { useI18n } from './hooks/useI18n.js';
 import { getTranslation } from './i18n/translations.js';
+import { useTheme } from './context/ThemeContext.jsx';
 
 function SpotlightApp() {
   const { t, setLanguage } = useI18n();
+  const { themeId, syncProThemeAccess } = useTheme();
   const {
     isConnected,
     uiCommand,
@@ -122,6 +124,10 @@ function SpotlightApp() {
 
   // Live UI self-configuration commands triggered by taligent_self_control tool
   const lastUiCommandTsRef = useRef(0);
+  useEffect(() => {
+    if (!isConnected) return;
+    syncProThemeAccess(Boolean(proStatus?.features?.pro_themes || proStatus?.is_pro));
+  }, [isConnected, proStatus?.is_pro, proStatus?.features?.pro_themes, syncProThemeAccess]);
   useEffect(() => {
     if (!uiCommand || !uiCommand.command) return;
     const cmdTs = uiCommand._ts || 0;
@@ -600,7 +606,11 @@ function SpotlightApp() {
   return (
     <div className={`min-h-screen flex items-center justify-center p-2 text-textMain relative overflow-hidden ${
       isElectron ? 'bg-transparent !p-0 w-full h-screen' 
-        : 'bg-[#08070d] p-4'
+        : (themeId === 'gelly-glass-light'
+            ? 'bg-gradient-to-br from-cyan-100 via-sky-100 to-fuchsia-100 p-4'
+            : themeId === 'glass-morphism-light'
+              ? 'bg-gradient-to-br from-slate-200 via-sky-100 to-indigo-100 p-4'
+              : 'bg-[#08070d] p-4')
     }`}>
       
       {/* Background ambient neon glow (web browser only) */}
@@ -751,6 +761,8 @@ function SpotlightApp() {
         onClose={() => setIsStudioOpen(false)}
         activeAssistant={activeAssistant}
         onSaveAssistant={handleSaveAssistant}
+        proStatus={proStatus}
+        isBackendConnected={isConnected}
       />
 
       {/* Floating Droplet Companion for Browser Mode */}
