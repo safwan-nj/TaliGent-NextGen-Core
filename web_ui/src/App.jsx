@@ -83,6 +83,9 @@ function SpotlightApp() {
     proStatus,
     brainPackResult,
     installProBrainPack,
+    customCharacterResult,
+    importCustomCharacter,
+    deleteCustomCharacter,
     openPathInExplorer,
     openPathInVsCode
   } = useTaliGentSocket();
@@ -125,9 +128,9 @@ function SpotlightApp() {
   // Live UI self-configuration commands triggered by taligent_self_control tool
   const lastUiCommandTsRef = useRef(0);
   useEffect(() => {
-    if (!isConnected) return;
+    if (!isConnected || !proStatus?.loaded) return;
     syncProThemeAccess(Boolean(proStatus?.features?.pro_themes || proStatus?.is_pro));
-  }, [isConnected, proStatus?.is_pro, proStatus?.features?.pro_themes, syncProThemeAccess]);
+  }, [isConnected, proStatus?.loaded, proStatus?.is_pro, proStatus?.features?.pro_themes, syncProThemeAccess]);
   useEffect(() => {
     if (!uiCommand || !uiCommand.command) return;
     const cmdTs = uiCommand._ts || 0;
@@ -763,6 +766,9 @@ function SpotlightApp() {
         onSaveAssistant={handleSaveAssistant}
         proStatus={proStatus}
         isBackendConnected={isConnected}
+        customCharacterResult={customCharacterResult}
+        onImportCustomCharacter={importCustomCharacter}
+        onDeleteCustomCharacter={deleteCustomCharacter}
       />
 
       {/* Floating Droplet Companion for Browser Mode */}

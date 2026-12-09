@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { FiCheck, FiCpu, FiTerminal } from 'react-icons/fi';
 import { useI18n } from '../hooks/useI18n.js';
+import { resolveCharacterSrc } from '../constants/characters.js';
 
 const FloatingDropletCompanion = ({ activeAssistant, agentStatus, activeThought, onToggleSpotlight, onOpenStudio }) => {
   const { t, isRtl } = useI18n();
@@ -34,9 +35,7 @@ const FloatingDropletCompanion = ({ activeAssistant, agentStatus, activeThought,
   // Determine if speech bubble should show
   const showBubble = isHovered || agentStatus === 'thinking' || agentStatus === 'executing';
 
-  const avatarSrc = activeAssistant?.avatar_file 
-    ? `/characters/${activeAssistant.avatar_file}` 
-    : '/characters/char_11_droplet.png';
+  const avatarSrc = resolveCharacterSrc(activeAssistant?.avatar_file, '/characters/char_11_droplet.png');
 
   return (
     <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2 select-none pointer-events-auto">

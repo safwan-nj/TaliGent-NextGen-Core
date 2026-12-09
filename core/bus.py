@@ -664,6 +664,73 @@ class BusManager:
                                 "error": str(exc),
                             }, ensure_ascii=False))
 
+                elif msg_type == "import_custom_character":
+                    from core.features import feature_manager
+                    from core.brain_db import brain_db
+                    char_ext = feature_manager.get_provider("custom_characters")
+                    if not char_ext or not feature_manager.is_enabled("pro_custom_characters"):
+                        await websocket.send(json.dumps({
+                            "type": "custom_character_result",
+                            "action": "import",
+                            "ok": False,
+                            "pro_required": True,
+                            "error": "TaliGent Pro is required to import custom characters.",
+                        }, ensure_ascii=False))
+                    else:
+                        try:
+                            created = char_ext.import_character(
+                                name=str(data.get("name") or ""),
+                                filename=str(data.get("filename") or "character.png"),
+                                data_b64=str(data.get("data_base64") or ""),
+                            )
+                            chars = char_ext.list_characters()
+                            await websocket.send(json.dumps({
+                                "type": "custom_character_result",
+                                "action": "import",
+                                "ok": True,
+                                "character": created,
+                                "custom_characters": chars,
+                            }, ensure_ascii=False))
+                            await self.broadcast_raw({
+                                "type": "pro_status",
+                                **feature_manager.get_public_status(),
+                                "brain_stats": brain_db.get_stats(),
+                            })
+                        except Exception as exc:
+                            await websocket.send(json.dumps({
+                                "type": "custom_character_result",
+                                "action": "import",
+                                "ok": False,
+                                "error": str(exc),
+                            }, ensure_ascii=False))
+
+                elif msg_type == "delete_custom_character":
+                    from core.features import feature_manager
+                    from core.brain_db import brain_db
+                    char_ext = feature_manager.get_provider("custom_characters")
+                    if not char_ext or not feature_manager.is_enabled("pro_custom_characters"):
+                        await websocket.send(json.dumps({
+                            "type": "custom_character_result",
+                            "action": "delete",
+                            "ok": False,
+                            "pro_required": True,
+                            "error": "TaliGent Pro is required to manage custom characters.",
+                        }, ensure_ascii=False))
+                    else:
+                        deleted = char_ext.delete_character(str(data.get("char_id") or ""))
+                        chars = char_ext.list_characters()
+                        await websocket.send(json.dumps({
+                            "type": "custom_character_result",
+                            "action": "delete",
+                            "ok": bool(deleted),
+                            "custom_characters": chars,
+                        }, ensure_ascii=False))
+                        await self.broadcast_raw({
+                            "type": "pro_status",
+                            **feature_manager.get_public_status(),
+                            "brain_stats": brain_db.get_stats(),
+                        })
+
                 elif msg_type == "open_explorer":
                     target_path = str(data.get("path") or "").strip()
                     if target_path:
@@ -716,8 +783,41 @@ class BusManager:
             logger.info("Client disconnected.")
 
     async def _process_http_request(self, connection, request):
-        """Serve local generated media files (videos/images/audio) over HTTP on port 8765 for inline chat preview."""
+        """Serve local generated media files and custom Pro character images over HTTP on port 8765."""
         req_path = getattr(request, "path", "") or ""
+        if req_path.startswith("/custom-characters/"):
+            try:
+                import mimetypes
+                import urllib.parse
+                from websockets.http11 import Response
+                from websockets.datastructures import Headers
+                from core.features import feature_manager
+
+                char_ext = feature_manager.get_provider("custom_characters")
+                if not char_ext or not feature_manager.is_enabled("pro_custom_characters"):
+                    return Response(404, "Not Found", Headers([("Content-Type", "text/plain")]), b"Not available")
+
+                raw_path = urllib.parse.urlparse(req_path).path
+                fname = urllib.parse.unquote(raw_path[len("/custom-characters/"):]).strip("/")
+                fp = char_ext.resolve_file(fname)
+                if not fp:
+                    return Response(404, "Not Found", Headers([("Content-Type", "text/plain")]), b"Character not found")
+
+                mime, _ = mimetypes.guess_type(str(fp))
+                mime = mime or "image/png"
+                data = fp.read_bytes()
+                hdrs = Headers([
+                    ("Content-Type", mime),
+                    ("Content-Length", str(len(data))),
+                    ("Access-Control-Allow-Origin", "*"),
+                    ("Cache-Control", "no-cache"),
+                ])
+                return Response(200, "OK", hdrs, data)
+            except Exception as ex:
+                from websockets.http11 import Response
+                from websockets.datastructures import Headers
+                return Response(500, "Internal Server Error", Headers([("Content-Type", "text/plain")]), str(ex).encode("utf-8"))
+
         if not req_path.startswith("/local-media"):
             return None
         try:

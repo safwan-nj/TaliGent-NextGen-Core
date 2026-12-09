@@ -33,9 +33,11 @@ data/voices/*.ogg
 data/voices/*.flac
 data/voices/*.m4a
 data/voices_env/
+data/custom_characters/
 voice_studio/data/
 voice_studio/outputs/
 voice_studio/samples/
+*.psd
 
 # 3. Python Cache & Virtual Environments
 __pycache__/

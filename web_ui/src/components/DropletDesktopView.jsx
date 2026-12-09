@@ -1,4 +1,5 @@
 import { APP_CONFIG } from '../constants/config.js';
+import { resolveCharacterSrc } from '../constants/characters.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { FiX } from 'react-icons/fi';
 import { useI18n } from '../hooks/useI18n.js';
@@ -35,7 +36,7 @@ export default function DropletDesktopView() {
       const saved = localStorage.getItem('taligent_active_assistant');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed?.avatar_file) return '/characters/' + parsed.avatar_file;
+        if (parsed?.avatar_file) return resolveCharacterSrc(parsed.avatar_file, DEFAULT_AVATAR);
       }
     } catch {}
     return DEFAULT_AVATAR;
@@ -199,7 +200,7 @@ export default function DropletDesktopView() {
         window.electronAPI.setDropletAlwaysOnTop(Boolean(config.always_on_top));
       }
       if (config?.avatar_file) {
-        setAvatarUrl('/characters/' + config.avatar_file);
+        setAvatarUrl(resolveCharacterSrc(config.avatar_file, DEFAULT_AVATAR));
       }
       const rawSize = config?.droplet_size || config?.scale_size;
       if (rawSize) {

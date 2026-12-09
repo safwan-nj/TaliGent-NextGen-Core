@@ -264,6 +264,89 @@ function getAppIconPath() {
   return undefined;
 }
 
+let windowStateSaveTimer = null;
+
+function getWindowStatePath() {
+  return path.join(app.getPath('userData'), 'window_state.json');
+}
+
+function loadWindowState() {
+  try {
+    const p = getWindowStatePath();
+    if (fs.existsSync(p)) {
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch (err) {
+    console.warn('[Electron] Could not load window_state.json:', err.message);
+  }
+  return {};
+}
+
+function clampBoundsToDisplay(saved, fallback, minW = 120, minH = 120) {
+  if (!saved || typeof saved !== 'object') return fallback;
+  const rawW = Number(saved.width);
+  const rawH = Number(saved.height);
+  const rawX = Number(saved.x);
+  const rawY = Number(saved.y);
+  if ([rawW, rawH, rawX, rawY].some((v) => !Number.isFinite(v))) return fallback;
+
+  let targetDisplay = screen.getPrimaryDisplay();
+  try {
+    targetDisplay = screen.getDisplayMatching({
+      x: Math.round(rawX),
+      y: Math.round(rawY),
+      width: Math.max(minW, Math.round(rawW)),
+      height: Math.max(minH, Math.round(rawH)),
+    });
+  } catch {}
+  const wa = targetDisplay?.workArea || screen.getPrimaryDisplay().workArea;
+  const width = Math.max(minW, Math.min(wa.width, Math.round(rawW)));
+  const height = Math.max(minH, Math.min(wa.height, Math.round(rawH)));
+  const x = Math.max(wa.x, Math.min(wa.x + wa.width - Math.min(width, 120), Math.round(rawX)));
+  const y = Math.max(wa.y, Math.min(wa.y + wa.height - Math.min(height, 120), Math.round(rawY)));
+  return { x, y, width, height };
+}
+
+function saveWindowStateNow() {
+  if (windowStateSaveTimer) {
+    clearTimeout(windowStateSaveTimer);
+    windowStateSaveTimer = null;
+  }
+  try {
+    const state = loadWindowState();
+    if (spotlightWindow && !spotlightWindow.isDestroyed()) {
+      const spBounds = normalBounds || spotlightWindow.getBounds();
+      state.spotlight = {
+        x: spBounds.x,
+        y: spBounds.y,
+        width: spBounds.width,
+        height: spBounds.height,
+        maximized: Boolean(normalBounds),
+      };
+    }
+    if (dropletWindow && !dropletWindow.isDestroyed()) {
+      const drBounds = dropletWindow.getBounds();
+      state.droplet = {
+        x: drBounds.x,
+        y: drBounds.y,
+        width: drBounds.width,
+        height: drBounds.height,
+      };
+    }
+    const p = getWindowStatePath();
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, JSON.stringify(state, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[Electron] Could not save window_state.json:', err.message);
+  }
+}
+
+function scheduleSaveWindowState() {
+  if (windowStateSaveTimer) clearTimeout(windowStateSaveTimer);
+  windowStateSaveTimer = setTimeout(saveWindowStateNow, 350);
+}
+
 function createSpotlightWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const workArea = primaryDisplay.workArea;
@@ -275,14 +358,23 @@ function createSpotlightWindow() {
     process.platform === 'win32' &&
     (/^rdp-/i.test(process.env.SESSIONNAME || '') || process.env.TALIGENT_OPAQUE_SPOTLIGHT === '1');
 
-  const winWidth = Math.min(740, Math.max(480, workArea.width - 40));
-  const winHeight = Math.min(580, Math.max(400, workArea.height - 40));
-  const winX = Math.max(workArea.x, Math.round((workArea.width - winWidth) / 2 + workArea.x));
-  const winY = Math.max(workArea.y, Math.round((workArea.height - winHeight) / 2 + workArea.y));
+  const defaultWidth = Math.min(740, Math.max(480, workArea.width - 40));
+  const defaultHeight = Math.min(580, Math.max(400, workArea.height - 40));
+  const defaultBounds = {
+    width: defaultWidth,
+    height: defaultHeight,
+    x: Math.max(workArea.x, Math.round((workArea.width - defaultWidth) / 2 + workArea.x)),
+    y: Math.max(workArea.y, Math.round((workArea.height - defaultHeight) / 2 + workArea.y)),
+  };
+
+  const savedAll = loadWindowState();
+  const savedSpotlight = savedAll?.spotlight || null;
+  const initialBounds = clampBoundsToDisplay(savedSpotlight, defaultBounds, 480, 400);
+  const startMaximized = Boolean(savedSpotlight?.maximized);
 
   spotlightWindow = new BrowserWindow({
-    width: winWidth,
-    height: winHeight,
+    width: initialBounds.width,
+    height: initialBounds.height,
     minWidth: 480,
     minHeight: 400,
     resizable: true,
@@ -293,8 +385,8 @@ function createSpotlightWindow() {
     alwaysOnTop: spotlightAlwaysOnTop,
     show: true,
     icon: appIcon,
-    x: winX,
-    y: winY,
+    x: initialBounds.x,
+    y: initialBounds.y,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
@@ -308,10 +400,22 @@ function createSpotlightWindow() {
   }
   spotlightWindow.once('ready-to-show', () => {
     if (spotlightWindow && !spotlightWindow.isDestroyed()) {
+      if (startMaximized && !normalBounds) {
+        toggleSpotlightMaximize();
+      }
       spotlightWindow.show();
       spotlightWindow.focus();
       enforceDropletOnTop();
     }
+  });
+  spotlightWindow.on('resize', () => {
+    if (!normalBounds) scheduleSaveWindowState();
+  });
+  spotlightWindow.on('move', () => {
+    if (!normalBounds) scheduleSaveWindowState();
+  });
+  spotlightWindow.on('close', () => {
+    saveWindowStateNow();
   });
   spotlightWindow.webContents.on('did-finish-load', () => {
     if (spotlightWindow && !spotlightWindow.isDestroyed() && !spotlightWindow.isVisible()) {
@@ -356,10 +460,19 @@ function createDropletWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const workArea = primaryDisplay.workArea;
   const appIcon = getAppIconPath();
-  
-  dropletWindow = new BrowserWindow({
+
+  const defaultDroplet = {
     width: 380,
     height: 420,
+    x: workArea.x + workArea.width - 320,
+    y: workArea.y + workArea.height - 360,
+  };
+  const savedAll = loadWindowState();
+  const initialDroplet = clampBoundsToDisplay(savedAll?.droplet, defaultDroplet, 120, 140);
+
+  dropletWindow = new BrowserWindow({
+    width: initialDroplet.width,
+    height: initialDroplet.height,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -368,8 +481,8 @@ function createDropletWindow() {
     resizable: false,
     skipTaskbar: true,
     icon: appIcon,
-    x: workArea.x + workArea.width - 320,
-    y: workArea.y + workArea.height - 360,
+    x: initialDroplet.x,
+    y: initialDroplet.y,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
@@ -464,6 +577,7 @@ function toggleSpotlightMaximize() {
     });
     spotlightWindow.webContents.send('spotlight-maximized-state', true);
   }
+  scheduleSaveWindowState();
 }
 
 ipcMain.on('maximize-spotlight', toggleSpotlightMaximize);
@@ -508,6 +622,7 @@ ipcMain.on('drag-spotlight', () => {
 
 ipcMain.on('end-spotlight-drag', () => {
   spotlightDragState = null;
+  scheduleSaveWindowState();
 });
 
 ipcMain.on('show-droplet-context-menu', () => {
@@ -606,6 +721,7 @@ ipcMain.on('move-droplet', (event, { deltaX, deltaY }) => {
   if (!dropletWindow || dropletWindow.isDestroyed()) return;
   const [x, y] = dropletWindow.getPosition();
   dropletWindow.setPosition(Math.round(x + deltaX), Math.round(y + deltaY));
+  scheduleSaveWindowState();
 });
 
 ipcMain.on('resize-droplet', (event, { width, height }) => {
@@ -616,6 +732,7 @@ ipcMain.on('resize-droplet', (event, { width, height }) => {
   dropletWindow.setSize(w, h);
   dropletWindow.setResizable(false);
   enforceDropletOnTop();
+  scheduleSaveWindowState();
 });
 
 ipcMain.on('set-droplet-ignore-mouse-events', (event, { ignore, options }) => {
@@ -648,6 +765,7 @@ ipcMain.on('sync-assistant-config', (event, config) => {
       const s = Number(rawSize);
       if (!isNaN(s)) {
         dropletWindow.setSize(Math.max(120, s + 120), Math.max(140, s + 160));
+        scheduleSaveWindowState();
       }
     }
   }
@@ -749,11 +867,13 @@ ipcMain.on('close-app', () => {
 });
 
 ipcMain.on('quit-app', () => {
+  saveWindowStateNow();
   terminateAllServices();
   app.quit();
 });
 
 app.on('before-quit', () => {
+  saveWindowStateNow();
   terminateAllServices();
 });
 

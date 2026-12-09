@@ -1,11 +1,11 @@
 import { APP_CONFIG } from '../constants/config.js';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   FiX, FiSave, FiUser, FiCpu, FiDroplet, FiSliders, 
   FiCheck, FiVolume2, FiUpload, FiDownload, FiPlus, 
-  FiType, FiMaximize2, FiShield, FiPlay, FiRotateCcw
+  FiType, FiMaximize2, FiShield, FiPlay, FiRotateCcw, FiImage
 } from 'react-icons/fi';
-import { CHARACTERS, SOULS as BUILTIN_SOULS } from '../constants/characters.js';
+import { CHARACTERS, SOULS as BUILTIN_SOULS, resolveCharacterSrc } from '../constants/characters.js';
 import { useTheme, applyGlobalUiFontSize } from '../context/ThemeContext';
 import { useI18n } from '../hooks/useI18n.js';
 import { ProBadge, ProFeatureBanner } from './ProBadge.jsx';
@@ -16,7 +16,10 @@ export default function AssistantStudioModal({
   activeAssistant, 
   onSaveAssistant,
   proStatus = null,
-  isBackendConnected = false
+  isBackendConnected = false,
+  customCharacterResult = null,
+  onImportCustomCharacter = null,
+  onDeleteCustomCharacter = null
 }) {
   const {
     brandColor,
@@ -34,11 +37,54 @@ export default function AssistantStudioModal({
   const hasProThemes = isBackendConnected
     ? Boolean(proStatus?.features?.pro_themes || proStatus?.is_pro)
     : Boolean(proStatus?.features?.pro_themes || proStatus?.is_pro || proThemesUnlocked);
+  const hasProCustomChars = isBackendConnected
+    ? Boolean(proStatus?.features?.pro_custom_characters || proStatus?.is_pro)
+    : Boolean(proStatus?.features?.pro_custom_characters || proStatus?.is_pro || proThemesUnlocked);
   const [showProThemeLockNotice, setShowProThemeLockNotice] = useState(false);
+  const [showProCharLockNotice, setShowProCharLockNotice] = useState(false);
+  const [charImportError, setCharImportError] = useState('');
+  const [customCharacters, setCustomCharacters] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('taligent_custom_characters') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
 
   useEffect(() => {
     if (hasProThemes) setShowProThemeLockNotice(false);
   }, [hasProThemes]);
+
+  useEffect(() => {
+    if (hasProCustomChars) setShowProCharLockNotice(false);
+  }, [hasProCustomChars]);
+
+  useEffect(() => {
+    if (!isBackendConnected) return;
+    if (!hasProCustomChars) {
+      setCustomCharacters([]);
+      try { localStorage.removeItem('taligent_custom_characters'); } catch {}
+      return;
+    }
+    if (Array.isArray(proStatus?.custom_characters)) {
+      setCustomCharacters(proStatus.custom_characters);
+      try { localStorage.setItem('taligent_custom_characters', JSON.stringify(proStatus.custom_characters)); } catch {}
+    }
+  }, [isBackendConnected, hasProCustomChars, proStatus?.custom_characters]);
+
+  const allCharacters = useMemo(() => {
+    const base = [...CHARACTERS];
+    if (!hasProCustomChars || !Array.isArray(customCharacters)) return base;
+    const seen = new Set(base.map(c => c.id));
+    for (const c of customCharacters) {
+      if (c && c.id && !seen.has(c.id)) {
+        base.push(c);
+        seen.add(c.id);
+      }
+    }
+    return base;
+  }, [customCharacters, hasProCustomChars]);
 
   // Assistant & Character State
   const [assistantName, setAssistantName] = useState(APP_CONFIG.DEFAULT_ASSISTANT.name);
@@ -67,6 +113,42 @@ export default function AssistantStudioModal({
   const [newSoulPrompt, setNewSoulPrompt] = useState('');
 
   const fileInputRef = useRef(null);
+  const charFileInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!customCharacterResult) return;
+    if (customCharacterResult.ok && customCharacterResult.action === 'import' && customCharacterResult.character) {
+      setCharImportError('');
+      setSelectedCharacter(customCharacterResult.character);
+    } else if (!customCharacterResult.ok && customCharacterResult.error) {
+      setCharImportError(customCharacterResult.error);
+    }
+  }, [customCharacterResult]);
+
+  const handleImportCharacterFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCharImportError('');
+    if (!hasProCustomChars) {
+      setShowProCharLockNotice(true);
+      e.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const dataUrl = String(evt.target?.result || '');
+      const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Custom Mascot';
+      if (typeof onImportCustomCharacter === 'function') {
+        onImportCustomCharacter({
+          name: baseName,
+          filename: file.name,
+          dataBase64: dataUrl
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   // Load state when modal opens
   useEffect(() => {
@@ -83,8 +165,12 @@ export default function AssistantStudioModal({
 
     if (activeAssistant) {
       setAssistantName(activeAssistant.name || 'TaliGent');
-      const defaultChar = CHARACTERS.find(c => c.id === APP_CONFIG.DEFAULT_ASSISTANT.id || c.file === APP_CONFIG.DEFAULT_ASSISTANT.avatar_file) || CHARACTERS[0];
-      const char = CHARACTERS.find(c => c.id === activeAssistant.id || c.file === activeAssistant.avatar_file) || defaultChar;
+      const defaultChar = allCharacters.find(c => c.id === APP_CONFIG.DEFAULT_ASSISTANT.id || c.file === APP_CONFIG.DEFAULT_ASSISTANT.avatar_file) || allCharacters[0];
+      const char = allCharacters.find(c =>
+        c.id === activeAssistant.id ||
+        c.file === activeAssistant.avatar_file ||
+        (c.url && c.url === activeAssistant.avatar_file)
+      ) || defaultChar;
       setSelectedCharacter(char);
       const soul = soulsList.find(s => s.id === (activeAssistant.soul_id || activeAssistant.soulId)) || soulsList[0];
       setSelectedSoul(soul);
@@ -100,7 +186,7 @@ export default function AssistantStudioModal({
       if (activeAssistant.permission_sound) setPermissionSound(activeAssistant.permission_sound);
       if (activeAssistant.error_sound) setErrorSound(activeAssistant.error_sound);
     }
-  }, [isOpen, activeAssistant]);
+  }, [isOpen, activeAssistant, allCharacters]);
 
   // Real WAV Audio Playback Preview
   const playSoundPreview = (type) => {
@@ -270,7 +356,7 @@ export default function AssistantStudioModal({
       id: selectedCharacter?.id || 'char_00_droplet',
       name: assistantName.trim() || 'TaliGent',
       title: selectedCharacter?.title || (lang === 'ar' ? (selectedCharacter?.nameAr || t('assistantFallbackName')) : (selectedCharacter?.nameEn || t('assistantFallbackName'))),
-      avatar_file: selectedCharacter?.file || 'char_00_droplet.png',
+      avatar_file: selectedCharacter?.url || selectedCharacter?.file || 'char_00_droplet.png',
       soul_id: selectedSoul?.id || 'playful',
       soul_name: (lang === 'ar' ? (selectedSoul?.nameAr || selectedSoul?.name) : selectedSoul?.name) || t('studioDefaultSoulFallback'),
       theme_id: themeId,
@@ -308,6 +394,14 @@ export default function AssistantStudioModal({
         onChange={handleImportSoul} 
         className="hidden" 
       />
+      {/* Hidden File Input for Pro Custom Character Image Import */}
+      <input
+        type="file"
+        accept="image/png,image/webp,image/gif,image/jpeg"
+        ref={charFileInputRef}
+        onChange={handleImportCharacterFile}
+        className="hidden"
+      />
 
       <div style={{ borderColor: "var(--color-brand-border)", boxShadow: "0 20px 60px rgba(0,0,0,0.9), 0 0 40px var(--color-brand-glow)" }} className="relative max-w-4xl w-full rounded-2xl win7-glass win7-window-active flex flex-col max-h-[92vh] text-slate-100 font-sans overflow-hidden">
         
@@ -340,10 +434,48 @@ export default function AssistantStudioModal({
           
           {/* Identity & Character Grid */}
           <section className="bg-white/[0.02] border border-white/5 p-4 rounded-2xl">
-            <h3 style={{ color: "var(--color-brand-light)" }} className="text-xs font-bold uppercase tracking-wider mb-3 flex items-center gap-2">
-              <FiUser style={{ color: "var(--color-brand)" }} className="w-4 h-4" />
-              {t('studioIdentitySection')}
-            </h3>
+            <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+              <h3 style={{ color: "var(--color-brand-light)" }} className="text-xs font-bold uppercase tracking-wider flex items-center gap-2">
+                <FiUser style={{ color: "var(--color-brand)" }} className="w-4 h-4" />
+                {t('studioIdentitySection')}
+              </h3>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!hasProCustomChars) {
+                    setShowProCharLockNotice(true);
+                    return;
+                  }
+                  setShowProCharLockNotice(false);
+                  charFileInputRef.current?.click();
+                }}
+                style={hasProCustomChars ? { backgroundColor: "var(--color-brand-bg-dark)", borderColor: "var(--color-brand-border)", color: "var(--color-brand-light)" } : undefined}
+                className={`px-2.5 py-1 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors hover:brightness-110 ${
+                  hasProCustomChars ? '' : 'bg-white/5 border-amber-500/30 text-slate-300'
+                }`}
+                title={t('studioImportCharacterHint')}
+              >
+                <FiImage size={12} />
+                <span>{t('studioImportCharacter')}</span>
+                <ProBadge locked={!hasProCustomChars} />
+              </button>
+            </div>
+
+            {showProCharLockNotice && !hasProCustomChars && (
+              <div className="mb-3">
+                <ProFeatureBanner
+                  title={t('studioProCharLockedTitle')}
+                  description={t('studioProCharLockedDesc')}
+                />
+              </div>
+            )}
+
+            {charImportError && (
+              <div className="mb-3 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
+                {charImportError}
+              </div>
+            )}
             
             <div className="flex flex-col sm:flex-row gap-3 items-center mb-4">
               <input
@@ -368,13 +500,13 @@ export default function AssistantStudioModal({
                     setDropletSize(val);
                     localStorage.setItem('taligent_droplet_size', val.toString());
                     try {
-                      window.dispatchEvent(new CustomEvent('taligent:assistant-preview-size', { detail: { size: val, file: selectedCharacter?.file } }));
+                      window.dispatchEvent(new CustomEvent('taligent:assistant-preview-size', { detail: { size: val, file: selectedCharacter?.url || selectedCharacter?.file } }));
                     } catch {}
                     if (window.electronAPI?.syncAssistantConfig) {
                       window.electronAPI.syncAssistantConfig({ 
                         droplet_size: val,
                         scale_size: val,
-                        avatar_file: selectedCharacter?.file
+                        avatar_file: selectedCharacter?.url || selectedCharacter?.file
                       });
                     }
                     if (window.electronAPI?.resizeDroplet) {
@@ -394,7 +526,7 @@ export default function AssistantStudioModal({
                   className="relative flex items-center justify-center rounded-2xl bg-white/5 border border-white/10 shadow-inner overflow-hidden transition-all duration-150"
                 >
                   <img 
-                    src={`/characters/${selectedCharacter?.file || 'char_11_droplet.png'}`}
+                    src={resolveCharacterSrc(selectedCharacter?.url || selectedCharacter?.file, '/characters/char_11_droplet.png')}
                     alt={selectedCharacter?.nameEn || 'Assistant'}
                     style={{ width: Math.min(115, Math.max(60, dropletSize * 0.65)) + 'px', height: Math.min(115, Math.max(60, dropletSize * 0.65)) + 'px' }}
                     className="object-contain drop-shadow-[0_8px_16px_rgba(var(--color-brand-rgb),0.4)] transition-all duration-150"
@@ -419,28 +551,46 @@ export default function AssistantStudioModal({
             </div>
 
             <div className="grid grid-cols-6 sm:grid-cols-9 gap-2">
-              {CHARACTERS.map((char) => {
+              {allCharacters.map((char) => {
                 const isSelected = selectedCharacter?.id === char.id;
                 return (
-                  <button
-                    key={char.id}
-                    onClick={() => setSelectedCharacter(char)}
-                    className={`p-1.5 rounded-xl border transition-all flex flex-col items-center gap-1 cursor-pointer ${
-                      isSelected 
-                        ? 'card-brand-active border-brand scale-105' 
-                        : 'bg-white/5 border-white/5 hover:border-brand hover:bg-white/10'
-                    }`}
-                    title={lang === "ar" ? (char.nameAr || char.title) : (char.nameEn || char.id)}
-                  >
-                    <img 
-                      src={`/characters/${char.file}`} 
-                      alt={char.title} 
-                      className="w-9 h-9 object-contain drop-shadow"
-                    />
-                    <span className="text-[9px] font-medium truncate w-full text-center text-slate-300">
-                      {lang === 'ar' ? (char.nameAr || char.title) : (char.nameEn || char.id)}
-                    </span>
-                  </button>
+                  <div key={char.id} className="relative group">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCharacter(char)}
+                      className={`w-full p-1.5 rounded-xl border transition-all flex flex-col items-center gap-1 cursor-pointer ${
+                        isSelected 
+                          ? 'card-brand-active border-brand scale-105' 
+                          : 'bg-white/5 border-white/5 hover:border-brand hover:bg-white/10'
+                      }`}
+                      title={lang === "ar" ? (char.nameAr || char.title) : (char.nameEn || char.id)}
+                    >
+                      <img 
+                        src={resolveCharacterSrc(char.url || char.file)} 
+                        alt={char.title || char.nameEn || 'Mascot'} 
+                        className="w-9 h-9 object-contain drop-shadow"
+                      />
+                      <span className="text-[9px] font-medium truncate w-full text-center text-slate-300">
+                        {lang === 'ar' ? (char.nameAr || char.title) : (char.nameEn || char.id)}
+                      </span>
+                    </button>
+                    {char.isCustom && typeof onDeleteCustomCharacter === 'function' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (selectedCharacter?.id === char.id) {
+                            setSelectedCharacter(CHARACTERS[0]);
+                          }
+                          onDeleteCustomCharacter(char.id);
+                        }}
+                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-[10px] leading-none flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow cursor-pointer"
+                        title={t('studioDeleteCharacterTitle')}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>

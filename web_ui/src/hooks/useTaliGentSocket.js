@@ -300,18 +300,23 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
   const [calibrationData, setCalibrationData] = useState(null);
   const [whatsappStatus, setWhatsappStatus] = useState(null);
   const [proStatus, setProStatus] = useState({
+    loaded: false,
     edition: 'core',
     is_pro: false,
     extension_installed: false,
     features: {
       voice_cloning_xtts: false,
       elevenlabs_tts: false,
-      pro_brain_packs: false
+      pro_brain_packs: false,
+      pro_themes: false,
+      pro_custom_characters: false
     },
     available_brain_packs: [],
+    custom_characters: [],
     brain_stats: null
   });
   const [brainPackResult, setBrainPackResult] = useState(null);
+  const [customCharacterResult, setCustomCharacterResult] = useState(null);
 
   // Refs for WebSocket and reconnection timer
   const socketRef = useRef(null);
@@ -826,13 +831,27 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
             case 'pro_status':
               setProStatus(prev => ({
                 ...prev,
+                loaded: true,
                 edition: data.edition || 'core',
                 is_pro: Boolean(data.is_pro),
                 extension_installed: Boolean(data.extension_installed),
                 features: data.features || prev.features,
                 available_brain_packs: Array.isArray(data.available_brain_packs) ? data.available_brain_packs : [],
+                custom_characters: Array.isArray(data.custom_characters) ? data.custom_characters : prev.custom_characters,
                 brain_stats: data.brain_stats || prev.brain_stats
               }));
+              break;
+            case 'custom_character_result':
+              setCustomCharacterResult({
+                ok: Boolean(data.ok),
+                action: data.action || 'import',
+                character: data.character || null,
+                error: data.error || null,
+                ts: Date.now()
+              });
+              if (Array.isArray(data.custom_characters)) {
+                setProStatus(prev => ({ ...prev, custom_characters: data.custom_characters }));
+              }
               break;
             case 'pro_brain_pack_result':
               setBrainPackResult({
@@ -850,11 +869,15 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
               if (data.pro_features) {
                 setProStatus(prev => ({
                   ...prev,
+                  loaded: true,
                   edition: data.pro_features.edition || prev.edition,
                   is_pro: Boolean(data.pro_features.is_pro),
                   extension_installed: Boolean(data.pro_features.extension_installed),
                   features: data.pro_features.features || prev.features,
-                  available_brain_packs: data.pro_features.available_brain_packs || prev.available_brain_packs
+                  available_brain_packs: data.pro_features.available_brain_packs || prev.available_brain_packs,
+                  custom_characters: Array.isArray(data.pro_features.custom_characters)
+                    ? data.pro_features.custom_characters
+                    : prev.custom_characters
                 }));
               }
               setWhatsappStatus({
@@ -1902,10 +1925,31 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
     sendWhatsAppCommand,
     proStatus,
     brainPackResult,
+    customCharacterResult,
     installProBrainPack: (packId = 'taligent_pro_full') => {
       setBrainPackResult(null);
       if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
         socketRef.current.send(JSON.stringify({ type: 'install_pro_brain_pack', pack_id: packId }));
+      }
+    },
+    importCustomCharacter: ({ name, filename, dataBase64 }) => {
+      setCustomCharacterResult(null);
+      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+        socketRef.current.send(JSON.stringify({
+          type: 'import_custom_character',
+          name: name || '',
+          filename: filename || 'character.png',
+          data_base64: dataBase64 || ''
+        }));
+      }
+    },
+    deleteCustomCharacter: (charId) => {
+      setCustomCharacterResult(null);
+      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+        socketRef.current.send(JSON.stringify({
+          type: 'delete_custom_character',
+          char_id: charId
+        }));
       }
     },
     openPathInExplorer: (p) => {

@@ -22,6 +22,7 @@ DEFAULT_PRO_FLAGS: Dict[str, bool] = {
     "elevenlabs_tts": False,       # Cloud ElevenLabs HD TTS integration (WhatsApp & Voice Studio)
     "pro_brain_packs": False,      # Pre-distilled BrainDB Playbook & Skill packs
     "pro_themes": False,           # Exclusive Pro Glassmorphism UI themes (glass-morphism-light & glass-morphism-dark)
+    "pro_custom_characters": False, # Pro Custom Mascot Character image import
 }
 
 
@@ -111,6 +112,13 @@ class FeatureManager:
                 packs = brain_ext.list_packs()
             except Exception:
                 packs = []
+        char_ext = self.get_provider("custom_characters")
+        custom_chars = []
+        if char_ext and self.is_enabled("pro_custom_characters") and hasattr(char_ext, "list_characters"):
+            try:
+                custom_chars = char_ext.list_characters()
+            except Exception:
+                custom_chars = []
         return {
             "edition": self._edition,
             "is_pro": self.is_pro,
@@ -118,6 +126,7 @@ class FeatureManager:
             "features": dict(self._features),
             "license": dict(self._license_info),
             "available_brain_packs": packs,
+            "custom_characters": custom_chars,
         }
 
 

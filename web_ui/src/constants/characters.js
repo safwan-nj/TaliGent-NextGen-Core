@@ -20,6 +20,13 @@ export const CHARACTERS = [
   { id: "char_00_droplet", nameEn: "Water Droplet", nameAr: "قطرة المياه", file: "char_00_droplet.png", color: "#6366F1" }
 ];
 
+export function resolveCharacterSrc(avatarFileOrUrl, fallback = '/characters/char_00_droplet.png') {
+  const raw = String(avatarFileOrUrl || '').trim();
+  if (!raw) return fallback;
+  if (/^(?:https?:|data:|blob:|\/)/i.test(raw)) return raw;
+  return `/characters/${raw}`;
+}
+
 export const SOULS = [
   { 
     id: "playful", 
