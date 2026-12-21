@@ -32,6 +32,7 @@ class AgentRunResult:
     aborted: bool = False
     error: str = ""
     comfy_media: str = ""
+    steered_stop: bool = False
     final_messages: List[Dict[str, Any]] = field(default_factory=list)
 
 
@@ -593,6 +594,54 @@ class AgentLoop:
 
         return ok, content, img_b64, (raw if isinstance(raw, dict) else None)
 
+    @staticmethod
+    def _is_answer_only_interrupt(directive: str) -> bool:
+        """Detect direct stop/status/question interrupts that MUST reply in plain text with tools=[]."""
+        low = str(directive or "").strip().lower()
+        if not low:
+            return False
+        # Explicit imperative edit/execute verbs keep tools enabled
+        exec_hints = ("create file", "write file", "run command", "install ", "generate ", "اكتب ملف", "انشئ ملف", "أنشئ ملف", "شغل ", "شغّل ", "عدل ", "عدّل ", "اصنع ", "ولد ", "ولّد ", "افتح ")
+        has_qmark = ("?" in low or "؟" in low)
+        ar_stop_q = (
+            "ماذا تفعل", "شو عم", "شو صار", "ايش صار", "اش صار", "لماذا", "ليش",
+            "رد ", "رد!", "رد ولاك", "جاوب", "أجب", "اجب", "توقف", "وقف",
+            "كفاية", "بس خلاص", "احكي", "اعترف", "خبرني", "ماذا يحدث", "تجاهل",
+        )
+        en_stop_q = (
+            "what are you doing", "what happened", "why are you", "stop", "halt",
+            "answer me", "reply", "respond", "explain", "ignoring",
+        )
+        de_stop_q = (
+            "was machst", "warum", "stopp", "halte an", "antworte", "erkläre", "ignorier",
+        )
+        if any(m in low for m in ar_stop_q + en_stop_q + de_stop_q):
+            return True
+        if has_qmark and not any(v in low for v in exec_hints):
+            return True
+        return False
+
+    @staticmethod
+    def _format_steering_override(directive: str) -> str:
+        return (
+            f"[URGENT USER OVERRIDE — HIGHEST PRIORITY]: The user just interrupted you with a direct message:\n\"{directive}\"\n"
+            "STOP whatever previous subtask, click loop, or plan you were doing immediately.\n"
+            "- If the user asked a direct question or told you to stop/explain (e.g. 'ماذا تفعل', 'توقف', 'أجبني', 'stop', 'what are you doing'), DO NOT call ANY more tools — answer the user directly in plain text RIGHT NOW.\n"
+            "- Otherwise, immediately obey the user's new instruction above in your very next step."
+        )
+
+    @staticmethod
+    def _detect_periodic_cycle(recent_sigs: List[Tuple[str, str]]) -> Optional[int]:
+        """Detect 2-step or 3-step repeating tool-call cycles repeated 3+ times in a row."""
+        for period in (2, 3):
+            need = period * 3
+            if len(recent_sigs) >= need:
+                tail = recent_sigs[-need:]
+                pat = tail[:period]
+                if tail == pat * 3:
+                    return period
+        return None
+
     async def _call_llm_turn(
         self,
         messages: List[Dict[str, Any]],
@@ -611,6 +660,9 @@ class AgentLoop:
                 on_thought_update=on_thought_update,
                 **kw_extra,
             )
+            import core.bus as _cb_turn
+            if turn_res is None and (self._is_cancelled() or getattr(_cb_turn, "comfy_steer_requested", False)):
+                return None
             if turn_res is None and any(isinstance(m.get("content"), list) for m in messages):
                 self._strip_images(messages)
                 turn_res = await self.llm.chat_turn(
@@ -727,6 +779,13 @@ class AgentLoop:
         identical_read_streak = 0
         last_any_call_sig: Optional[Tuple[str, str]] = None
         identical_any_call_streak = 0
+        recent_sigs: List[Tuple[str, str]] = []
+        cycle_block_count = 0
+        was_steered = False
+        force_text_only_next_turn = False
+        halt_synthesized = False
+        last_output_sig: Optional[Tuple[str, str]] = None
+        identical_output_streak = 0
         read_counts: Dict[Tuple[str, str], int] = {}
         wrapup_nudged = False
         failure_nudged_once = False
@@ -754,7 +813,22 @@ class AgentLoop:
 
             steer_msg = self._pop_steering()
             if steer_msg:
-                messages.append({"role": "user", "content": f"[URGENT USER OVERRIDE — HIGHEST PRIORITY]: The user just interrupted you with a direct order:\n\"{steer_msg}\"\nSTOP whatever previous subtask/plan you were stuck on, do NOT waste time on extra calculations or old steps, and IMMEDIATELY execute the user's exact instruction above in your very next tool call."})
+                import core.bus as _cb_st
+                _cb_st.comfy_steer_requested = False
+                was_steered = True
+                if self._is_answer_only_interrupt(steer_msg):
+                    force_text_only_next_turn = True
+                recent_sigs.clear()
+                cycle_block_count = 0
+                last_fail_sig = None
+                identical_fail_streak = 0
+                last_any_call_sig = None
+                identical_any_call_streak = 0
+                last_read_sig = None
+                identical_read_streak = 0
+                last_output_sig = None
+                identical_output_streak = 0
+                messages.append({"role": "user", "content": self._format_steering_override(steer_msg)})
 
             auto_compact_on = bool(getattr(capabilities, "auto_compact_context", True))
             thresh_pct = int(getattr(capabilities, "compaction_threshold", 75) or 75)
@@ -768,10 +842,11 @@ class AgentLoop:
                 turn_temp = min(0.55, 0.25 + 0.10 * empty_streak)
             else:
                 turn_temp = 0.35 if (identical_fail_streak > 0 or (tool_history and not tool_history[-1]["ok"])) else 0.2
+            active_tools_for_turn = [] if force_text_only_next_turn else tools_schema
             try:
                 turn_res = await self._call_llm_turn(
                     messages,
-                    tools_schema,
+                    active_tools_for_turn,
                     _on_live_thought,
                     temperature=turn_temp,
                     concise_retry_level=empty_streak,
@@ -781,7 +856,14 @@ class AgentLoop:
                     raise
                 steer_now = self._pop_steering()
                 if steer_now:
-                    messages.append({"role": "user", "content": f"[URGENT USER OVERRIDE — HIGHEST PRIORITY]: The user just interrupted you with a direct order:\n\"{steer_now}\"\nSTOP whatever previous subtask/plan you were stuck on, do NOT waste time on extra calculations or old steps, and IMMEDIATELY execute the user's exact instruction above in your very next tool call."})
+                    import core.bus as _cb_st2
+                    _cb_st2.comfy_steer_requested = False
+                    was_steered = True
+                    if self._is_answer_only_interrupt(steer_now):
+                        force_text_only_next_turn = True
+                    recent_sigs.clear()
+                    cycle_block_count = 0
+                    messages.append({"role": "user", "content": self._format_steering_override(steer_now)})
                     continue
                 raise
             await self._broadcast_raw({"type": "context_stats", **self._emit_context_stats(messages, steps_taken)})
@@ -790,6 +872,25 @@ class AgentLoop:
                 return AgentRunResult(ok=False, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, aborted=True, final_messages=self._sanitize_final_messages(messages[1:]))
 
             if not isinstance(turn_res, dict):
+                steer_after_abort = self._pop_steering()
+                if steer_after_abort:
+                    import core.bus as _cb_st3
+                    _cb_st3.comfy_steer_requested = False
+                    was_steered = True
+                    if self._is_answer_only_interrupt(steer_after_abort):
+                        force_text_only_next_turn = True
+                    recent_sigs.clear()
+                    cycle_block_count = 0
+                    last_fail_sig = None
+                    identical_fail_streak = 0
+                    last_any_call_sig = None
+                    identical_any_call_streak = 0
+                    last_read_sig = None
+                    identical_read_streak = 0
+                    last_output_sig = None
+                    identical_output_streak = 0
+                    messages.append({"role": "user", "content": self._format_steering_override(steer_after_abort)})
+                    continue
                 err_txt = str(getattr(self.llm, "last_error", "") or "LLM did not return a valid response.")
                 return AgentRunResult(ok=False, final_text=err_txt, steps_taken=steps_taken, files_modified=files_modified, tool_history=tool_history, error=err_txt, final_messages=self._sanitize_final_messages(messages[1:]))
 
@@ -862,6 +963,39 @@ class AgentLoop:
                         })
                         if identical_any_call_streak >= 3:
                             halt_error = dup_err
+                            for rem in tcalls[idx + 1:]:
+                                messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(halted)"})
+                            break
+                        continue
+
+                    recent_sigs.append(any_sig)
+                    if len(recent_sigs) > 12:
+                        recent_sigs = recent_sigs[-12:]
+                    cyc_period = self._detect_periodic_cycle(recent_sigs)
+                    if cyc_period is not None:
+                        cycle_block_count += 1
+                        cyc_err = (
+                            f"REPEATING CYCLE BLOCKED ({cyc_period}-step loop repeated 3 times with no state change). "
+                            "Do NOT keep looping the same click/wait/read_page_source sequence! "
+                            "Switch to a completely different approach (e.g., click(element_id=..., button='double'), "
+                            "drag_and_drop, select_file_in_dialog, hotkey, gui_batch, take_screenshot(window_title=..., annotate=True), "
+                            "or creative_app_control), OR stop calling tools and explain the exact blocker to the user."
+                        )
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": tc_id,
+                            "name": t_name,
+                            "content": cyc_err,
+                        })
+                        tool_history.append({
+                            "name": t_name,
+                            "args": dict(t_args),
+                            "ok": False,
+                            "summary": f"{t_name}(cycle-{cyc_period}) -> BLOCKED",
+                            "output_preview": cyc_err,
+                        })
+                        if cycle_block_count >= 2:
+                            halt_error = cyc_err
                             for rem in tcalls[idx + 1:]:
                                 messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(halted)"})
                             break
@@ -972,14 +1106,66 @@ class AgentLoop:
                                 messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(halted)"})
                             break
 
+                    # Track identical output returned repeatedly even with slightly tweaked command args
+                    out_norm = re.sub(r"\s+", " ", result_text or "")[:240].strip().lower()
+                    out_sig = (t_name, out_norm)
+                    if ok_flag and out_norm and t_name not in ("wait",):
+                        if out_sig == last_output_sig:
+                            identical_output_streak += 1
+                        else:
+                            last_output_sig = out_sig
+                            identical_output_streak = 1
+                        if identical_output_streak >= 3:
+                            halt_error = f"Tool '{t_name}' returned identical output 3 times in a row with no progress."
+                            for rem in tcalls[idx + 1:]:
+                                messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(halted)"})
+                            break
+
                     extra_steer = self._pop_steering()
+                    steered_tool = isinstance(raw_dict, dict) and bool(raw_dict.get("steered"))
+                    if extra_steer or steered_tool:
+                        import core.bus as _cb_st4
+                        _cb_st4.comfy_steer_requested = False
+                        was_steered = True
+                        if extra_steer and self._is_answer_only_interrupt(extra_steer):
+                            force_text_only_next_turn = True
+                        elif steered_tool:
+                            err_hint = str((raw_dict or {}).get("error") or (raw_dict or {}).get("output") or "")
+                            if self._is_answer_only_interrupt(err_hint):
+                                force_text_only_next_turn = True
+                        recent_sigs.clear()
+                        cycle_block_count = 0
+                        last_fail_sig = None
+                        identical_fail_streak = 0
+                        last_any_call_sig = None
+                        identical_any_call_streak = 0
+                        last_read_sig = None
+                        identical_read_streak = 0
+                        last_output_sig = None
+                        identical_output_streak = 0
                     if extra_steer:
                         for rem in tcalls[idx + 1:]:
                             messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(preempted by user steering)"})
-                        messages.append({"role": "user", "content": f"[URGENT USER OVERRIDE — HIGHEST PRIORITY]: The user just interrupted you with a direct order:\n\"{extra_steer}\"\nSTOP whatever previous subtask/plan you were stuck on, do NOT waste time on extra calculations or old steps, and IMMEDIATELY execute the user's exact instruction above in your very next tool call."})
+                        messages.append({"role": "user", "content": self._format_steering_override(extra_steer)})
+                        break
+                    if steered_tool:
+                        for rem in tcalls[idx + 1:]:
+                            messages.append({"role": "tool", "tool_call_id": str(rem.get("id") or ""), "name": str(rem.get("name") or "tool"), "content": "(preempted by user steering)"})
                         break
 
                 if halt_error:
+                    if not halt_synthesized:
+                        halt_synthesized = True
+                        force_text_only_next_turn = True
+                        messages.append({
+                            "role": "user",
+                            "content": (
+                                f"[LOOP STOPPED — ANSWER USER NOW]: Execution was halted to prevent repeated/redundant tool calls ({halt_error[:260]}). "
+                                "DO NOT call any more tools. In the user's language, honestly summarize what you already measured/completed, "
+                                "the exact blocker that stopped you, and the concrete next step."
+                            ),
+                        })
+                        continue
                     return AgentRunResult(
                         ok=False,
                         final_text=t_msg("loop_halted_3x", lang, error=halt_error),
@@ -987,6 +1173,7 @@ class AgentLoop:
                         files_modified=files_modified,
                         tool_history=tool_history,
                         error=halt_error,
+                        steered_stop=bool(was_steered),
                         final_messages=self._sanitize_final_messages(messages[1:]),
                     )
 
@@ -1010,6 +1197,18 @@ class AgentLoop:
             if content:
                 empty_streak = 0
                 messages.append({"role": "assistant", "content": content})
+                # CRITICAL: When steered or forced text-only synthesis, NEVER nudge back into tool loops!
+                if was_steered or force_text_only_next_turn or halt_synthesized:
+                    return AgentRunResult(
+                        ok=True,
+                        final_text=content,
+                        steps_taken=steps_taken,
+                        files_modified=files_modified,
+                        tool_history=tool_history,
+                        comfy_media=comfy_media,
+                        steered_stop=bool(was_steered),
+                        final_messages=self._sanitize_final_messages(messages[1:]),
+                    )
                 if stop_on_create_plan and require_plan_call and not plan_nudged_once:
                     plan_nudged_once = True
                     messages.append({

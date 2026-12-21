@@ -183,6 +183,7 @@ export const TRANSLATIONS = {
     reasoningOffTooltip: 'التفكير (Reasoning) معطّل — اضغط للتفعيل',
     thinkShort: 'تفكير',
     scheduleMessageTooltip: 'جدولة الرسالة (مع خيار الإرسال الفوري أو التعديل)',
+    steerNowTooltip: 'مقاطعة وتوجيه فوري للمسار الحالي (Enter)',
 
     // Security Menu
     securityScope: 'الصلاحيات ومستوى الأمان',
@@ -292,6 +293,12 @@ export const TRANSLATIONS = {
     testAndFetchModels: 'فحص الاتصال وجلب الموديلات المتاحة',
     providerAdded: 'تم ضمّ المزود للقائمة!',
     saveAndAddProvider: 'حفظ وضمّ هذا المزود للقائمة',
+    customProviderNameLabel: 'اسم المزود المخصص',
+    customProviderNamePlaceholder: 'مثال: My vLLM أو Together AI أو DeepInfra',
+    addNewCustomProvider: '+ إضافة مزود مخصص جديد',
+    customProviderBadge: 'مخصص',
+    customProviderNameRequired: 'يرجى إدخال اسم مميز للمزود المخصص.',
+    customProviderPresetOption: '+ مزود مخصص (OpenAI-Compatible)',
     selectModelAvailable: 'اختر الموديل الافتراضي لهذا المزود ({count} متاح)',
     selectModelPlaceholder: 'اختر موديلاً...',
     activeModelCustomLabel: 'الموديل النشط (أو اكتب اسم موديل مخصص)',
@@ -702,6 +709,7 @@ export const TRANSLATIONS = {
     reasoningOffTooltip: 'Reasoning OFF — click to enable',
     thinkShort: 'Think',
     scheduleMessageTooltip: 'Schedule message (with option to send immediately or edit)',
+    steerNowTooltip: 'Interrupt & steer current task immediately (Enter)',
 
     // Security Menu
     securityScope: 'Permissions & Security Scopes',
@@ -811,6 +819,12 @@ export const TRANSLATIONS = {
     testAndFetchModels: 'Test Connection & Fetch Models',
     providerAdded: 'Provider Added!',
     saveAndAddProvider: 'Save & Add Provider to List',
+    customProviderNameLabel: 'Custom Provider Name',
+    customProviderNamePlaceholder: 'e.g. My vLLM, Together AI, DeepInfra',
+    addNewCustomProvider: '+ Add New Custom Provider',
+    customProviderBadge: 'Custom',
+    customProviderNameRequired: 'Please enter a distinct name for the custom provider.',
+    customProviderPresetOption: '+ Custom Provider (OpenAI-Compatible)',
     selectModelAvailable: 'Select Default Model ({count} available)',
     selectModelPlaceholder: 'Select a model...',
     activeModelCustomLabel: 'Active Model ID (or type custom model)',
@@ -1221,6 +1235,7 @@ export const TRANSLATIONS = {
     reasoningOffTooltip: 'Reasoning AUS — zum Aktivieren klicken',
     thinkShort: 'Denken',
     scheduleMessageTooltip: 'Nachricht planen (mit Option zum sofortigen Senden)',
+    steerNowTooltip: 'Laufende Aufgabe sofort unterbrechen & umsteuern (Enter)',
 
     // Security Menu
     securityScope: 'Berechtigungen & Sicherheitsstufe',
@@ -1330,6 +1345,12 @@ export const TRANSLATIONS = {
     testAndFetchModels: 'Verbindung testen & Modelle abrufen',
     providerAdded: 'Anbieter hinzugefügt!',
     saveAndAddProvider: 'Speichern & zur Liste hinzufügen',
+    customProviderNameLabel: 'Name des benutzerdefinierten Anbieters',
+    customProviderNamePlaceholder: 'z. B. Mein vLLM, Together AI, DeepInfra',
+    addNewCustomProvider: '+ Neuen eigenen Anbieter hinzufügen',
+    customProviderBadge: 'Eigen',
+    customProviderNameRequired: 'Bitte gib einen eindeutigen Namen für den Anbieter ein.',
+    customProviderPresetOption: '+ Benutzerdefinierter Anbieter (OpenAI-kompatibel)',
     selectModelAvailable: 'Standardmodell auswählen ({count} verfügbar)',
     selectModelPlaceholder: 'Modell auswählen...',
     activeModelCustomLabel: 'Aktive Modell-ID (oder eigenes Modell eingeben)',

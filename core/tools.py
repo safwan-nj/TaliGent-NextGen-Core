@@ -66,6 +66,11 @@ class ToolRegistry:
             brain_db.sync_skills_to_registry(self)
         except Exception as e:
             print(f"[ToolRegistry] BrainDB skill sync skipped: {e}")
+        # Re-assert native upgraded handlers so legacy BrainDB skill snapshots never overwrite them
+        self.register("ffmpeg_studio_tool", self._ffmpeg_studio_tool_handler)
+        self.register("ltx_desktop_tool", self._ltx_desktop_tool_handler)
+        self.register("creative_app_control", self._creative_app_control_handler)
+        self.register("comfyui_architect", self._comfyui_architect_handler)
 
     def _register_default_tools(self):
         # 1. Universal Master Tool
@@ -99,6 +104,11 @@ class ToolRegistry:
 
         # 6. Interactive GUI & Hardware Simulation Tools
         self.register("click", self._click_handler)
+        self.register("drag_and_drop", self._drag_and_drop_handler)
+        self.register("drag", self._drag_and_drop_handler)
+        self.register("scroll", self._scroll_handler)
+        self.register("select_file_in_dialog", self._select_file_in_dialog_handler)
+        self.register("gui_batch", self._gui_batch_handler)
         self.register("move_mouse", self._move_mouse_handler)
         self.register("type_text", self._type_text_handler)
         self.register("hotkey", self._hotkey_handler)
@@ -145,6 +155,12 @@ class ToolRegistry:
         # 15. Live MCP Client Runtime & Voice Studio TTS / Cloning
         self.register("mcp_call", self._mcp_call_handler)
         self.register("tts_studio_tool", self._tts_studio_tool_handler)
+
+        # 16. Upgraded Native Media Studio, LTXDesktop Bridge & Creative App Control (Zero-Mouse)
+        self.register("ffmpeg_studio_tool", self._ffmpeg_studio_tool_handler)
+        self.register("ltx_desktop_tool", self._ltx_desktop_tool_handler)
+        self.register("creative_app_control", self._creative_app_control_handler)
+        self.register("comfyui_architect", self._comfyui_architect_handler)
 
     def register(self, name: str, func: Callable):
         self.tools[name] = func
@@ -236,28 +252,31 @@ class ToolRegistry:
         return await self.pc_controller.execute_action(act, **kwargs)
 
     async def _invoke_element_handler(self, element_id: Any = None, **kwargs) -> Dict[str, Any]:
-        """Programmatically invoke a button, link, or menu item without mouse movement."""
+        """Programmatically invoke a button, link, or menu item without mouse movement (off event loop)."""
         ident = element_id or kwargs.get("id") or kwargs.get("name") or kwargs.get("target")
         if not ident:
             return {"ok": False, "error": "Missing 'element_id' parameter."}
-        return ui_automation_manager.invoke_element(ident)
+        return await asyncio.to_thread(ui_automation_manager.invoke_element, ident)
 
-    async def _read_page_source_handler(self, max_elements: int = 50, title: str = "", **kwargs) -> Dict[str, Any]:
-        """Read and inspect the active window's UI accessibility tree and controls."""
+    async def _read_page_source_handler(self, max_elements: int = 50, title: str = "", search: str = "", **kwargs) -> Dict[str, Any]:
+        """Read and inspect the active window's UI accessibility tree and controls (off event loop)."""
         win_filter = title or kwargs.get("window") or kwargs.get("target") or None
-        summary = ui_automation_manager.format_ui_summary(
-            max_elements=int(max_elements or 50),
-            window_title=str(win_filter).strip() if win_filter else None
+        srch = str(search or kwargs.get("filter") or "").strip()
+        summary = await asyncio.to_thread(
+            ui_automation_manager.format_ui_summary,
+            int(max_elements or 50),
+            str(win_filter).strip() if win_filter else None,
+            srch,
         )
         return {"ok": True, "output": summary}
 
     async def _set_element_value_handler(self, element_id: Any = None, value: str = "", **kwargs) -> Dict[str, Any]:
-        """Programmatically set text value into an input field without typing."""
+        """Programmatically set text value into an input field without typing (off event loop)."""
         ident = element_id or kwargs.get("id") or kwargs.get("name") or kwargs.get("target")
         val = value or kwargs.get("text") or ""
         if not ident:
             return {"ok": False, "error": "Missing 'element_id' parameter."}
-        return ui_automation_manager.set_element_value(ident, str(val))
+        return await asyncio.to_thread(ui_automation_manager.set_element_value, ident, str(val))
 
     async def _calibrate_screen_handler(self, **kwargs) -> Dict[str, Any]:
         """Launch the interactive screen and mouse calibration wizard."""
@@ -271,14 +290,17 @@ class ToolRegistry:
         }
 
     async def _manage_window_handler(self, title: str = "", command: str = "focus", **kwargs) -> Dict[str, Any]:
-        """Manage application windows (focus, maximize, minimize, restore, close, list)."""
+        """Manage application windows (focus, maximize, minimize, restore, close, list) off event loop."""
         tgt = title or kwargs.get("window") or kwargs.get("hwnd")
         cmd = command or kwargs.get("action") or "focus"
         if str(cmd).lower() in ("list", "list_windows"):
-            wins = WindowManager.list_open_windows()
-            win_summaries = [f"- [HWND: {w['hwnd']}] \"{w['title']}\"" for w in wins[:20]]
+            wins = await asyncio.to_thread(WindowManager.list_open_windows)
+            win_summaries = [
+                f"- [HWND: {w['hwnd']}] \"{w['title']}\" (mon={w.get('monitor', 1)}, bounds={w.get('bbox')})"
+                for w in wins[:20]
+            ]
             return {"ok": True, "output": "Open Windows:\n" + "\n".join(win_summaries)}
-        return WindowManager.manage_window(tgt, str(cmd))
+        return await asyncio.to_thread(WindowManager.manage_window, tgt, str(cmd))
 
     async def _manage_clipboard_handler(self, action: str = "read", text: str = "", **kwargs) -> Dict[str, Any]:
         """Read or write text to the Windows system clipboard."""
@@ -310,7 +332,7 @@ class ToolRegistry:
         await self.mouse.move_to(int(x), int(y), float(duration))
         return {"output": f"Moved mouse to ({x}, {y})"}
 
-    async def _click_handler(self, x: Any = None, y: Any = None, button: str = "left", element_id: Any = None, **kwargs):
+    async def _click_handler(self, x: Any = None, y: Any = None, button: str = "left", element_id: Any = None, target: str = "", window_title: str = "", physical: bool = False, **kwargs):
         # 0. Parse alternative coordinate parameters from kwargs
         if x is None or y is None:
             for coord_key in ("coordinates", "point", "pos", "position", "coords", "coord", "xy"):
@@ -323,14 +345,37 @@ class ToolRegistry:
                         x, y = int(val["x"]), int(val["y"])
                         break
 
-        # If element_id is provided, try programmatic invoke first!
+        btn_low = str(button or "left").lower().strip()
+        need_physical = bool(physical) or btn_low in ("double", "2", "right", "secondary", "middle", "center")
+
+        # 1. One-shot click by label/name (e.g. target="File", window_title="FilmCraft")
         elem = element_id or kwargs.get("id")
+        tgt_label = str(target or kwargs.get("label") or kwargs.get("name") or "").strip()
+        if not elem and tgt_label:
+            found_el = await asyncio.to_thread(
+                ui_automation_manager.find_element_by_name,
+                tgt_label,
+                str(window_title or "").strip(),
+            )
+            if found_el:
+                elem = found_el.get("id")
+                x, y = int(found_el["center"][0]), int(found_el["center"][1])
+            else:
+                return {"ok": False, "error": f"No UI control matching '{tgt_label}' found (try take_screenshot(window_title=..., annotate=True))."}
+
+        # 2. If element_id is provided: NEVER downgrade double/right/middle click to single InvokePattern!
         if elem:
-            res = ui_automation_manager.invoke_element(elem)
-            if res.get("ok"):
-                return res
-            if "fallback_center" in res:
-                x, y = res["fallback_center"]
+            if not need_physical:
+                res = await asyncio.to_thread(ui_automation_manager.invoke_element, elem)
+                if res.get("ok"):
+                    return res
+                if "fallback_center" in res:
+                    x, y = res["fallback_center"]
+            else:
+                center_info = await asyncio.to_thread(ui_automation_manager.get_element_center, elem)
+                if not center_info:
+                    return {"ok": False, "error": f"Element '{elem}' not found for physical {btn_low} click."}
+                x, y, _el_name = center_info
 
         from core.capabilities import capabilities
         if not capabilities.mouse_enabled:
@@ -339,8 +384,177 @@ class ToolRegistry:
         if x is None or y is None:
             pos = self.mouse.position
             x, y = pos[0], pos[1]
-        await self.mouse.click(int(x), int(y), button)
-        return {"output": f"Clicked {button} at ({x}, {y})"}
+        await self.mouse.click(int(x), int(y), btn_low)
+        return {"ok": True, "output": f"Clicked {btn_low} at ({x}, {y})"}
+
+    async def _drag_and_drop_handler(
+        self,
+        from_element: Any = None,
+        to_element: Any = None,
+        x1: Any = None,
+        y1: Any = None,
+        x2: Any = None,
+        y2: Any = None,
+        duration: float = 0.18,
+        **kwargs,
+    ) -> Dict[str, Any]:
+        """Drag smoothly between elements or multi-monitor coordinates via Win32 SendInput."""
+        from core.capabilities import capabilities
+        if not capabilities.mouse_enabled:
+            return {"ok": False, "error": "التحكم بالماوس معطل حالياً (/mouse-disable)."}
+        if from_element and (x1 is None or y1 is None):
+            c1 = await asyncio.to_thread(ui_automation_manager.get_element_center, from_element)
+            if not c1:
+                return {"ok": False, "error": f"Source element '{from_element}' not found for drag_and_drop."}
+            x1, y1, _ = c1
+        if to_element and (x2 is None or y2 is None):
+            c2 = await asyncio.to_thread(ui_automation_manager.get_element_center, to_element)
+            if not c2:
+                return {"ok": False, "error": f"Target element '{to_element}' not found for drag_and_drop."}
+            x2, y2, _ = c2
+        if any(v is None for v in (x1, y1, x2, y2)):
+            return {"ok": False, "error": "Provide (from_element/x1,y1) and (to_element/x2,y2) for drag_and_drop."}
+        await self.mouse.drag(int(x1), int(y1), int(x2), int(y2), duration=float(duration or 0.18))
+        return {"ok": True, "output": f"Dragged from ({x1}, {y1}) to ({x2}, {y2})."}
+
+    async def _scroll_handler(
+        self,
+        dy: int = 0,
+        x: Any = None,
+        y: Any = None,
+        element_id: Any = None,
+        **kwargs,
+    ) -> Dict[str, Any]:
+        """Scroll mouse wheel (optionally hovering over element_id or coordinates first)."""
+        from core.capabilities import capabilities
+        if not capabilities.mouse_enabled:
+            return {"ok": False, "error": "التحكم بالماوس معطل حالياً (/mouse-disable)."}
+        if element_id and (x is None or y is None):
+            c = await asyncio.to_thread(ui_automation_manager.get_element_center, element_id)
+            if c:
+                x, y, _ = c
+        if x is not None and y is not None:
+            await self.mouse.move_to(int(x), int(y), duration=0.03)
+        delta = int(dy or kwargs.get("clicks") or kwargs.get("delta") or 0)
+        await self.mouse.scroll(delta)
+        return {"ok": True, "output": f"Scrolled by {delta}" + (f" at ({x}, {y})" if (x is not None and y is not None) else "")}
+
+    async def _select_file_in_dialog_handler(
+        self,
+        file_path: str = "",
+        dialog_title: str = "Open",
+        timeout_sec: float = 4.0,
+        **kwargs,
+    ) -> Dict[str, Any]:
+        """Enter a normalized Windows file path into an Open/Save dialog and confirm it reliably."""
+        fp = str(file_path or kwargs.get("path") or "").strip()
+        if not fp:
+            return {"ok": False, "error": "Missing 'file_path' for select_file_in_dialog."}
+        return await asyncio.to_thread(
+            ui_automation_manager.select_file_in_dialog,
+            fp,
+            str(dialog_title or "Open"),
+            float(timeout_sec or 4.0),
+        )
+
+    async def _gui_batch_handler(
+        self,
+        steps: Optional[List[Dict[str, Any]]] = None,
+        window_title: str = "",
+        read_ui_after: bool = False,
+        **kwargs,
+    ) -> Dict[str, Any]:
+        """Execute multiple fast UI steps in ONE tool turn, checking cancel/steering before EVERY step."""
+        import core.bus as _cb_gb
+        if not isinstance(steps, list) or not steps:
+            return {"ok": False, "error": "Provide a non-empty 'steps' list for gui_batch."}
+        logs: List[str] = []
+        if window_title:
+            await self._manage_window_handler(title=window_title, command="focus")
+            logs.append(f"focus('{window_title}') -> OK")
+
+        for idx, st in enumerate(steps[:20], 1):
+            if getattr(_cb_gb, "comfy_cancel_requested", False):
+                return {"ok": False, "cancelled": True, "output": "\n".join(logs) + f"\n[Step {idx}: cancelled by user]"}
+            if getattr(_cb_gb, "comfy_steer_requested", False):
+                s_txt = str(getattr(_cb_gb, "comfy_steer_message", "") or "").strip()
+                _cb_gb.comfy_steer_requested = False
+                return {
+                    "ok": False,
+                    "steered": True,
+                    "output": "\n".join(logs) + f"\n[LIVE USER STEERING INTERRUPT at batch step {idx}: \"{s_txt}\"]",
+                    "error": f"Interrupted by live user steering: {s_txt}",
+                }
+            if not isinstance(st, dict):
+                continue
+            act = str(st.get("action") or "").strip().lower()
+            try:
+                if act == "focus":
+                    res = await self._manage_window_handler(title=str(st.get("title") or ""), command="focus")
+                elif act == "click":
+                    res = await self._click_handler(
+                        x=st.get("x"), y=st.get("y"),
+                        button=str(st.get("button") or "left"),
+                        element_id=st.get("element_id"),
+                        physical=bool(st.get("physical", False)),
+                    )
+                elif act in ("double_click", "right_click"):
+                    btn = "double" if act == "double_click" else "right"
+                    res = await self._click_handler(
+                        x=st.get("x"), y=st.get("y"),
+                        button=btn, element_id=st.get("element_id"), physical=True,
+                    )
+                elif act in ("drag", "drag_and_drop"):
+                    res = await self._drag_and_drop_handler(
+                        from_element=st.get("from_element"), to_element=st.get("to_element"),
+                        x1=st.get("x1"), y1=st.get("y1"), x2=st.get("x2"), y2=st.get("y2"),
+                        duration=float(st.get("duration") or 0.18),
+                    )
+                elif act == "scroll":
+                    res = await self._scroll_handler(
+                        dy=int(st.get("dy") or 0), x=st.get("x"), y=st.get("y"), element_id=st.get("element_id"),
+                    )
+                elif act == "set_value":
+                    res = await self._set_element_value_handler(element_id=st.get("element_id"), value=str(st.get("value") or ""))
+                elif act == "select_file":
+                    res = await self._select_file_in_dialog_handler(
+                        file_path=str(st.get("file_path") or st.get("path") or ""),
+                        dialog_title=str(st.get("dialog_title") or "Open"),
+                    )
+                elif act == "paste":
+                    txt = str(st.get("text") or st.get("value") or "")
+                    await asyncio.to_thread(ClipboardManager.set_text, txt)
+                    await self.keyboard.press_hotkey(["ctrl", "v"])
+                    res = {"ok": True, "output": f"Pasted {len(txt)} chars"}
+                elif act == "type":
+                    res = await self._type_text_handler(text=str(st.get("text") or ""))
+                elif act == "hotkey":
+                    res = await self._hotkey_handler(keys=st.get("keys"))
+                elif act == "wait":
+                    res = await self._wait_handler(seconds=float(st.get("seconds") or 0.3))
+                    if res.get("steered") or res.get("cancelled"):
+                        return res
+                elif act == "read_ui":
+                    res = await self._read_page_source_handler(
+                        max_elements=int(st.get("max_elements") or 40),
+                        title=str(st.get("title") or window_title or ""),
+                        search=str(st.get("search") or ""),
+                    )
+                else:
+                    res = {"ok": False, "error": f"Unknown gui_batch action '{act}'"}
+            except Exception as exc:
+                res = {"ok": False, "error": str(exc)}
+
+            ok_s = bool(res.get("ok", True))
+            msg_s = str(res.get("output") or res.get("error") or ("OK" if ok_s else "FAILED"))[:300]
+            logs.append(f"[{idx}] {act}: {'OK' if ok_s else 'FAIL'} — {msg_s}")
+            if not ok_s and not st.get("continue_on_error"):
+                return {"ok": False, "output": "\n".join(logs), "error": msg_s}
+
+        if read_ui_after:
+            ui_res = await self._read_page_source_handler(max_elements=45, title=window_title or "")
+            logs.append("\n" + str(ui_res.get("output") or ""))
+        return {"ok": True, "output": "\n".join(logs)}
 
     async def _type_text_handler(self, text: str = "", **kwargs):
         if not text:
@@ -356,18 +570,46 @@ class ToolRegistry:
         await self.keyboard.press_hotkey(list(keys))
         return {"output": f"Pressed hotkey: {'+'.join(keys)}"}
 
-    async def _take_screenshot_handler(self, **kwargs) -> Dict[str, Any]:
-        """Capture current screen."""
+    async def _take_screenshot_handler(self, window_title: str = "", monitor: int = 0, annotate: bool = True, **kwargs) -> Dict[str, Any]:
+        """Capture an exact window (Monitor 1 or Monitor 2) or monitor on demand with optional #id annotations."""
         from core.capabilities import capabilities
         if not capabilities.vision_enabled:
             return {
                 "ok": False,
                 "error": "التقاط الشاشة معطل (/vision-disable). ركز على العمل البرمجي وقراءة الملفات مباشرة."
             }
-        from core.calibration import calibration_manager
+        import core.vision as _cv_mod
+        vp = getattr(_cv_mod, "vision_provider", None)
+        if vp is None or not hasattr(vp, "capture_on_demand"):
+            from core.vision import VisionProvider
+            vp = VisionProvider(self.config)
+        res = await asyncio.to_thread(
+            vp.capture_on_demand,
+            str(window_title or kwargs.get("title") or "").strip(),
+            int(monitor or 0),
+            bool(annotate),
+        )
+        if not res.get("ok"):
+            return res
+        b64 = res.pop("image_base64", None)
+        legend = res.get("elements_legend") or []
+        legend_block = ("\nELEMENTS LEGEND:\n" + "\n".join(legend)) if legend else ""
         return {
             "ok": True,
-            "output": f"Screen capture recorded on {calibration_manager.screen_width}x{calibration_manager.screen_height} display."
+            "_image_base64": b64,
+            "origin_x": res.get("origin_x"),
+            "origin_y": res.get("origin_y"),
+            "width": res.get("width"),
+            "height": res.get("height"),
+            "monitors": res.get("monitors"),
+            "output": (
+                f"Captured '{res.get('target')}' ({res.get('width')}x{res.get('height')} at global origin "
+                f"({res.get('origin_x')}, {res.get('origin_y')}), {res.get('annotated_elements')} annotated UI elements). "
+                f"Monitors: {res.get('monitors')}.\n"
+                f"READ EXACT PHYSICAL PIXELS DIRECTLY from the yellow X ruler (top) and cyan Y ruler (left) printed on the image — "
+                f"pass those EXACT numbers directly to click(x, y) or click(element_id='#id') with ZERO scaling math!"
+                + legend_block
+            ),
         }
 
     async def _read_file_handler(self, path: str = "", max_lines: int = 400, start_line: int = 1, end_line: Optional[int] = None, **kwargs) -> Dict[str, Any]:
@@ -1207,8 +1449,23 @@ class ToolRegistry:
             return {"ok": False, "error": f"Failed to patch file: {e}"}
 
     async def _wait_handler(self, seconds: float = 1.0, **kwargs):
-        await asyncio.sleep(max(0.0, min(float(seconds), 30.0)))
-        return {"output": f"Waited {seconds}s"}
+        import core.bus as _cb_wt
+        total = max(0.0, min(float(seconds), 30.0))
+        deadline = time.monotonic() + total
+        while time.monotonic() < deadline:
+            if getattr(_cb_wt, "comfy_cancel_requested", False):
+                return {"ok": False, "cancelled": True, "output": "Wait cancelled by user."}
+            if getattr(_cb_wt, "comfy_steer_requested", False):
+                s_txt = str(getattr(_cb_wt, "comfy_steer_message", "") or "").strip()
+                _cb_wt.comfy_steer_requested = False
+                return {
+                    "ok": False,
+                    "steered": True,
+                    "output": f"[LIVE USER STEERING INTERRUPT]: Wait interrupted for user directive: \"{s_txt}\".",
+                    "error": f"Interrupted by live user steering: {s_txt}",
+                }
+            await asyncio.sleep(min(0.15, max(0.02, deadline - time.monotonic())))
+        return {"ok": True, "output": f"Waited {seconds}s"}
 
     async def _run_command_handler(self, command: str = "", **kwargs) -> Dict[str, Any]:
         """Execute a PowerShell command asynchronously and capture output."""
@@ -1510,6 +1767,47 @@ class ToolRegistry:
             hb_emitted = False
             try:
                 while not wait_task.done():
+                    try:
+                        import core.bus as _cb_cmd
+                        if getattr(_cb_cmd, "comfy_cancel_requested", False):
+                            self._terminate_proc_tree(proc)
+                            if not wait_task.done():
+                                wait_task.cancel()
+                            if not read_tasks.done():
+                                read_tasks.cancel()
+                            if hb_emitted:
+                                await _emit_cmd_watcher(False)
+                            return {
+                                "ok": False,
+                                "cancelled": True,
+                                "output": "Command cancelled by user.",
+                                "error": "Command cancelled by user.",
+                                "exit_code": -1,
+                                "timed_out": False,
+                            }
+                        if getattr(_cb_cmd, "comfy_steer_requested", False):
+                            steer_txt = str(getattr(_cb_cmd, "comfy_steer_message", "") or "").strip()
+                            _cb_cmd.comfy_steer_requested = False
+                            self._terminate_proc_tree(proc)
+                            if not wait_task.done():
+                                wait_task.cancel()
+                            if not read_tasks.done():
+                                read_tasks.cancel()
+                            if hb_emitted:
+                                await _emit_cmd_watcher(False)
+                            return {
+                                "ok": False,
+                                "steered": True,
+                                "output": (
+                                    f"[LIVE USER STEERING INTERRUPT]: The running command was immediately terminated because the user redirected the task: \"{steer_txt}\". "
+                                    f"Stop the old task and follow the user's new directive immediately."
+                                ),
+                                "error": f"Interrupted by live user steering: {steer_txt}",
+                                "exit_code": -1,
+                                "timed_out": False,
+                            }
+                    except Exception:
+                        pass
                     now_ts = time.monotonic()
                     idle_elapsed = now_ts - last_activity_ts
                     if idle_elapsed >= cmd_timeout:
@@ -1517,7 +1815,12 @@ class ToolRegistry:
                     if (now_ts - start_ts) >= 8.0 and (now_ts - last_hb_ts) >= 5.0:
                         hb_emitted = True
                         last_hb_ts = now_ts
-                        status_msg = f"⏳ قيد التنفيذ ({int(now_ts - start_ts)}ث)" + (f": {last_line_preview}" if last_line_preview else "...")
+                        from core.capabilities import capabilities as _caps_cmd
+                        from core.strings import t_msg as _t_cmd
+                        cmd_lang = getattr(_caps_cmd, "ui_language", "en") or "en"
+                        secs_i = int(now_ts - start_ts)
+                        el_str = f"{secs_i}ث" if cmd_lang.startswith("ar") else f"{secs_i}s"
+                        status_msg = _t_cmd("watcher_cmd_running", cmd_lang, elapsed=el_str) + (f": {last_line_preview}" if last_line_preview else "...")
                         await _emit_cmd_watcher(True, status_msg)
                     await asyncio.sleep(0.35)
                 await asyncio.wait_for(read_tasks, timeout=10.0)
@@ -1960,7 +2263,7 @@ class ToolRegistry:
                     for w in other_wfs:
                         lines.append(f"  * `{w['filename']}` -> {w.get('format') or w.get('modality_summary')}{_wf_status_suffix(w)}")
                 if any(w.get("valid") is False for w in wfs):
-                    lines.append("  -> NOTE: Never pass [BROKEN/INVALID] workflows to comfyui_studio_run; omit workflow_path to use the built-in pipeline.")
+                    lines.append("  -> NOTE: Never pass [BROKEN/INVALID] workflows to comfyui_studio_run. Fix missing nodes/models or pick another valid workflow matching the user's request — NEVER silently fall back to MiniMax.")
                 return {"ok": True, "capabilities": caps, "output": "\n".join(lines)}
 
             if act in ("inspect_workflow", "inspect", "nodes"):
@@ -2001,11 +2304,10 @@ class ToolRegistry:
                     status_lines.append(f"- STATUS: INVALID / BROKEN WORKFLOW — {val['summary']}")
                 footer_line = (
                     "\n⚠️ DO NOT pass this broken file to comfyui_studio_run and DO NOT call create_skill to patch it! "
-                    "Omit workflow_path completely to use the built-in working ComfyUI pipeline "
-                    "(mode='t2i'/'i2i'/'character_sheet'/'expression_sheet'/'location_sheet'/'i2v'/'t2v'), "
-                    "or export a valid API workflow from ComfyUI."
+                    "Inspect installed nodes/models via `comfyui(action='capabilities')`, fix model overrides, "
+                    "or choose another valid workflow matching the user's request. NEVER silently switch to MiniMax."
                     if not val["valid"]
-                    else "\nUse `comfyui_studio_run(workflow_path=..., prompt=..., image_path=..., aspect_ratio=..., duration_sec=..., overrides={...})` to run this workflow cleanly."
+                    else "\nUse `comfyui_studio_run(workflow_path=..., prompt=..., image_path=..., audio_path=..., aspect_ratio=..., duration_sec=..., overrides={...})` to run this workflow cleanly."
                 )
 
                 summary_lines = [
@@ -2064,7 +2366,7 @@ class ToolRegistry:
                         "error": (
                             f"FATAL WORKFLOW ERROR in '{wf_label}': {val['summary']}. "
                             f"DO NOT retry this broken workflow and DO NOT call `create_skill`! "
-                            f"Omit `workflow_path` and call `comfyui_studio_run(mode=..., prompt=..., image_path=...)`."
+                            f"Inspect available nodes/models via `comfyui(action='capabilities')` or pick another valid workflow matching the user's request. NEVER silently fall back to MiniMax."
                         ),
                     }
 
@@ -2509,6 +2811,26 @@ class ToolRegistry:
             return await asyncio.to_thread(mcp_client_manager.call_tool, srv, tname, call_args)
         return {"ok": False, "error": f"Unsupported mcp_call action '{act}'. Use list_tools, refresh, or call_tool."}
 
+    async def _ffmpeg_studio_tool_handler(self, action: str = "probe", **kwargs: Any) -> Dict[str, Any]:
+        """Native Windows-safe FFmpeg + Pillow media production studio."""
+        from tools.media_studio import run_media_studio
+        return await run_media_studio(action=action, **kwargs)
+
+    async def _ltx_desktop_tool_handler(self, action: str = "status", **kwargs: Any) -> Dict[str, Any]:
+        """Dedicated LTXDesktop discovery, launch, local API request, and LTX workflow scanner."""
+        from tools.media_studio import run_ltx_desktop
+        return await run_ltx_desktop(action=action, **kwargs)
+
+    async def _creative_app_control_handler(self, app: str = "", action: str = "status", **kwargs: Any) -> Dict[str, Any]:
+        """Zero-mouse programmatic control for Adobe Photoshop, Adobe Premiere Pro, and Blender."""
+        from tools.creative_apps import run_creative_app_control
+        return await run_creative_app_control(app=app, action=action, **kwargs)
+
+    async def _comfyui_architect_handler(self, action: str = "inventory", **kwargs: Any) -> Dict[str, Any]:
+        """Autonomous ComfyUI inventory, schema inspector & dynamic workflow architect (image, video, lipsync, voice_clone/TTS)."""
+        from tools.comfy_architect import run_comfyui_architect
+        return await run_comfyui_architect(action=action, **kwargs)
+
     async def _tts_studio_tool_handler(
         self,
         text: str = "",
@@ -2520,9 +2842,56 @@ class ToolRegistry:
         temperature: Optional[float] = None,
         device: str = "auto",
         segments: Optional[List[Any]] = None,
+        action: str = "synthesize",
         **kwargs: Any,
     ) -> Dict[str, Any]:
-        """Synthesize speech via Edge TTS, ElevenLabs, or Local XTTS Voice Cloning using Voice Studio MCP / direct fallback."""
+        """Voice Studio bridge: action='synthesize'|'list_voices'|'health' (Edge TTS, ElevenLabs, Local XTTS v2)."""
+        act = str(action or "synthesize").strip().lower()
+        from core.mcp_client import mcp_client_manager
+
+        if act in ("health", "status"):
+            res = await asyncio.to_thread(mcp_client_manager.call_tool, "voice_studio", "voice_studio_health", {}, 30.0)
+            if res.get("ok"):
+                return res
+            try:
+                def _direct_health() -> Dict[str, Any]:
+                    import voice_studio.server as vs
+                    vs.ensure_dirs()
+                    has_xtts = False
+                    try:
+                        from core.features import feature_manager
+                        has_xtts = bool(feature_manager.is_enabled("voice_cloning_xtts"))
+                    except Exception:
+                        pass
+                    return {
+                        "ok": True,
+                        "edge_tts": True,
+                        "voice_cloning_xtts": has_xtts,
+                        "elevenlabs_configured": bool(os.environ.get("ELEVENLABS_API_KEY")),
+                    }
+                h = await asyncio.to_thread(_direct_health)
+                return {"ok": True, "output": json.dumps(h, ensure_ascii=False, indent=2), **h}
+            except Exception as exc:
+                return {"ok": False, "error": res.get("error") or f"Voice Studio health failed: {exc}"}
+
+        if act in ("list_voices", "voices"):
+            res = await asyncio.to_thread(mcp_client_manager.call_tool, "voice_studio", "list_voices", {}, 30.0)
+            if res.get("ok"):
+                return res
+            try:
+                def _direct_voices() -> Dict[str, Any]:
+                    import voice_studio.server as vs
+                    vs.ensure_dirs()
+                    if hasattr(vs, "list_all_voices"):
+                        data = vs.list_all_voices()
+                    else:
+                        data = {"edge_voices": getattr(vs, "EDGE_VOICES", []), "samples": []}
+                    return {"ok": True, "voices": data}
+                v = await asyncio.to_thread(_direct_voices)
+                return {"ok": True, "output": json.dumps(v, ensure_ascii=False, indent=2), **v}
+            except Exception as exc:
+                return {"ok": False, "error": res.get("error") or f"Voice Studio list_voices failed: {exc}"}
+
         clean_text = str(text or "").strip()
         seg_list = segments if isinstance(segments, list) and segments else None
         if not clean_text and not seg_list:
@@ -2558,7 +2927,6 @@ class ToolRegistry:
         if temperature is not None:
             payload["temperature"] = float(temperature)
 
-        from core.mcp_client import mcp_client_manager
         res = await asyncio.to_thread(mcp_client_manager.call_tool, "voice_studio", "synthesize_speech", payload, 1800.0)
         if res.get("ok"):
             return res
@@ -2569,7 +2937,7 @@ class ToolRegistry:
                 from voice_studio.server import ensure_dirs, run_synthesis
                 ensure_dirs()
                 item = run_synthesis(payload)
-                return {
+                out_d: Dict[str, Any] = {
                     "ok": True,
                     "audio_path": item.get("output_path") or item.get("audio_path"),
                     "engine": item.get("engine"),
@@ -2577,6 +2945,9 @@ class ToolRegistry:
                     "size_bytes": item.get("size_bytes"),
                     "duration_ms": item.get("duration_ms"),
                 }
+                if item.get("segment_timings") is not None:
+                    out_d["segment_timings"] = item.get("segment_timings")
+                return out_d
             direct_item = await asyncio.to_thread(_direct_run)
             return {"ok": True, "output": json.dumps(direct_item, ensure_ascii=False, indent=2), **direct_item}
         except Exception as exc:
@@ -2760,14 +3131,54 @@ class ToolRegistry:
             "allow_system_read": {"type": "boolean"},
         }, ["action"]))
         if include_gui:
-            _add(s("manage_window", "List, focus, maximize, minimize, restore, or close desktop windows.", {
+            _add(s("manage_window", "List (with monitor index), focus, maximize, minimize, restore, or close desktop windows.", {
                 "title": {"type": "string"},
                 "command": {"type": "string", "enum": ["focus", "maximize", "minimize", "restore", "close", "list"]},
             }))
-            _add(s("read_page_source", "Inspect the active window or browser tab accessibility tree and control element_ids.", {
+            _add(s("read_page_source", "Inspect the active window or browser tab accessibility tree and control element_ids (supports optional search filter).", {
                 "max_elements": {"type": "integer"},
                 "title": {"type": "string"},
+                "search": {"type": "string", "description": "Optional case-insensitive filter matching element name/type/automation_id."},
             }))
+            _add(s("gui_batch", "PREFERRED FAST UI TOOL: Chain multiple desktop actions in 1 turn (focus, click, double_click, right_click, drag, paste, type, hotkey, set_value, select_file, scroll, wait, read_ui). Immediately interruptible by user steering.", {
+                "window_title": {"type": "string"},
+                "read_ui_after": {"type": "boolean"},
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "action": {"type": "string", "enum": ["focus", "click", "double_click", "right_click", "drag", "paste", "type", "hotkey", "set_value", "select_file", "scroll", "wait", "read_ui"]},
+                            "title": {"type": "string"},
+                            "element_id": {"type": "string"},
+                            "from_element": {"type": "string"},
+                            "to_element": {"type": "string"},
+                            "x": {"type": "integer"},
+                            "y": {"type": "integer"},
+                            "x1": {"type": "integer"},
+                            "y1": {"type": "integer"},
+                            "x2": {"type": "integer"},
+                            "y2": {"type": "integer"},
+                            "dy": {"type": "integer"},
+                            "button": {"type": "string"},
+                            "physical": {"type": "boolean"},
+                            "text": {"type": "string"},
+                            "value": {"type": "string"},
+                            "file_path": {"type": "string"},
+                            "dialog_title": {"type": "string"},
+                            "keys": {"type": "array", "items": {"type": "string"}},
+                            "seconds": {"type": "number"},
+                            "search": {"type": "string"},
+                        },
+                        "required": ["action"],
+                    },
+                },
+            }, ["steps"]))
+            _add(s("select_file_in_dialog", "Enter a normalized Windows file path into an Open/Save dialog (#32770) and confirm it reliably.", {
+                "file_path": {"type": "string"},
+                "dialog_title": {"type": "string"},
+                "timeout_sec": {"type": "number"},
+            }, ["file_path"]))
             _add(s("invoke_element", "Programmatically click/activate a UI control or browser tab by element_id.", {
                 "element_id": {"type": "string"},
             }, ["element_id"]))
@@ -2779,15 +3190,33 @@ class ToolRegistry:
                 "action": {"type": "string", "enum": ["read", "write"]},
                 "text": {"type": "string"},
             }))
-            _add(s("wait", "Pause execution briefly while a server or UI settles.", {
+            _add(s("wait", "Pause execution briefly while a server or UI settles (immediately interruptible).", {
                 "seconds": {"type": "number"},
             }))
-            _add(s("click", "Click desktop coordinates or element_id.", {
+            _add(s("click", "Click desktop coordinates, element_id, OR visible label text via target+window_title in 1 step (supports real physical double/right click).", {
                 "x": {"type": "integer"},
                 "y": {"type": "integer"},
-                "button": {"type": "string", "enum": ["left", "right", "double"]},
+                "button": {"type": "string", "enum": ["left", "right", "double", "middle"]},
                 "element_id": {"type": "string"},
+                "target": {"type": "string", "description": "Button/menu/tab label text to find and click in 1 shot (e.g. 'File', 'Import', 'Export')."},
+                "window_title": {"type": "string", "description": "Optional window title substring when using 'target'."},
+                "physical": {"type": "boolean"},
             }))
+            _add(s("drag_and_drop", "Smooth multi-monitor Win32 SendInput drag between elements or coordinates (ideal for timelines).", {
+                "from_element": {"type": "string"},
+                "to_element": {"type": "string"},
+                "x1": {"type": "integer"},
+                "y1": {"type": "integer"},
+                "x2": {"type": "integer"},
+                "y2": {"type": "integer"},
+                "duration": {"type": "number"},
+            }))
+            _add(s("scroll", "Scroll mouse wheel (optionally hovering over element_id or coordinates).", {
+                "dy": {"type": "integer"},
+                "x": {"type": "integer"},
+                "y": {"type": "integer"},
+                "element_id": {"type": "string"},
+            }, ["dy"]))
             _add(s("move_mouse", "Move mouse cursor to screen coordinates.", {
                 "x": {"type": "integer"},
                 "y": {"type": "integer"},
@@ -2804,14 +3233,47 @@ class ToolRegistry:
                 "reason": {"type": "string"},
             }, ["capability", "reason"]))
         if include_vision:
-            _add(s("take_screenshot", "Capture a live screenshot of the desktop screen.", {}))
+            _add(s("take_screenshot", "Capture an exact window (Monitor 1 or Monitor 2) or specific monitor with optional Set-of-Mark #id badges.", {
+                "window_title": {"type": "string", "description": "Optional window title substring to crop cleanly across ANY monitor."},
+                "monitor": {"type": "integer", "description": "0=auto/active window, 1=primary monitor, 2=second monitor."},
+                "annotate": {"type": "boolean", "description": "Overlay numbered #id badges and global origin coordinates (default true)."},
+            }))
 
         if not is_coding:
-            _add(s("comfyui_studio_run", "Generate or animate images/videos via local ComfyUI (built-in modes or custom workflow_path) with live watcher.", {
+            _add(s("comfyui_architect", "AUTONOMOUS COMFYUI BRAIN: Discover ALL installed models & custom nodes (image, video, lipsync, voice_clone/TTS, music), inspect exact live /object_info node schemas, and dynamically BUILD + VALIDATE + RUN ComfyUI API workflows for LTX, Wan, Flux, Chatterbox/F5-TTS/CosyVoice voice cloning, and LatentSync/MuseTalk/Sonic lip-sync — without relying on external apps or MiniMax fallback.", {
+                "action": {"type": "string", "enum": ["inventory", "inspect_node", "build_workflow", "build_and_run"]},
+                "task": {"type": "string", "enum": ["t2i", "i2i", "t2v", "i2v", "lipsync", "voice_clone", "tts", "music"]},
+                "engine": {"type": "string", "description": "Optional preferred family (ltx, wan, hunyuan, flux, chatterbox, f5_tts, latentsync, musetalk, sonic, etc.)."},
+                "preferred_model": {"type": "string", "description": "Optional exact/partial model filename or node name."},
+                "node_type": {"type": "string", "description": "Exact node class or search keyword for action='inspect_node'."},
+                "prompt": {"type": "string"},
+                "negative_prompt": {"type": "string"},
+                "text": {"type": "string", "description": "Spoken script/dialogue text for voice_clone or tts."},
+                "image_path": {"type": "string"},
+                "video_path": {"type": "string"},
+                "audio_path": {"type": "string", "description": "Reference voice sample (voice_clone) or speech audio (lipsync)."},
+                "lang": {"type": "string"},
+                "aspect_ratio": {"type": "string"},
+                "width": {"type": "integer"},
+                "height": {"type": "integer"},
+                "duration_sec": {"type": "number"},
+                "fps": {"type": "integer"},
+                "steps": {"type": "integer"},
+                "cfg": {"type": "number"},
+                "seed": {"type": "integer"},
+                "save_path": {"type": "string"},
+                "output_dir": {"type": "string"},
+                "comfyui_dir": {"type": "string"},
+                "base_url": {"type": "string"},
+                "overrides": {"type": "object"},
+            }, ["action"]))
+            _add(s("comfyui_studio_run", "Generate or animate images/videos via local ComfyUI with live watcher. ALWAYS pass workflow_path or engine when requesting LTX/Wan/custom workflow (never silently defaults to MiniMax).", {
                 "mode": {"type": "string", "enum": ["t2i", "i2i", "character_sheet", "expression_sheet", "location_sheet", "t2v", "i2v"], "description": "t2i=new still image, i2i=edit image, i2v=animate image_path into VIDEO, t2v=text to VIDEO, character_sheet/expression_sheet/location_sheet=reference sheets."},
+                "engine": {"type": "string", "enum": ["ltx", "wan", "hunyuan", "minimax", "flux", "sdxl", "custom"], "description": "Explicit engine/family to prevent wrong-model fallback."},
                 "prompt": {"type": "string", "description": "Detailed visual/motion prompt strictly matching the project specification."},
                 "image_path": {"type": "string", "description": "Path to reference image (.png/.jpg/.webp) required for i2v/i2i."},
-                "workflow_path": {"type": "string", "description": "Path to workspace custom ComfyUI API JSON (e.g. comfy/video_ltx2_5_i2v.json) when present."},
+                "audio_path": {"type": "string", "description": "Optional audio file path for lip-sync or audio-driven video workflows."},
+                "workflow_path": {"type": "string", "description": "Path to workspace custom ComfyUI API JSON (e.g. comfy/video_ltx2_5_i2v.json)."},
                 "output_dir": {"type": "string", "description": "Relative subfolder inside active workspace (e.g. outputs/day1)."},
                 "aspect_ratio": {"type": "string", "description": "Aspect ratio such as '9:16' (vertical) or '16:9' (landscape) matching project specs."},
                 "duration_sec": {"type": "number", "description": "Video length in seconds (for i2v/t2v)."},
@@ -2819,6 +3281,15 @@ class ToolRegistry:
                 "height": {"type": "integer", "description": "Optional explicit pixel height."},
                 "overrides": {"type": "object"},
             }))
+            _add(s("ltx_desktop_tool", "Dedicated bridge for LTXDesktop: status, launch, api_request, or list_workflows (never falls back to MiniMax).", {
+                "action": {"type": "string", "enum": ["status", "launch", "api_request", "list_workflows"]},
+                "base_url": {"type": "string"},
+                "endpoint": {"type": "string"},
+                "method": {"type": "string", "enum": ["GET", "POST", "PUT", "DELETE"]},
+                "payload": {"type": "object"},
+                "executable_path": {"type": "string"},
+                "args": {"type": "array", "items": {"type": "string"}},
+            }, ["action"]))
             _add(s("comfyui", "Query local ComfyUI API (status, capabilities, inspect_workflow, list_models, queue_prompt, history, interrupt).", {
                 "action": {"type": "string", "enum": ["status", "list_models", "capabilities", "inspect_workflow", "queue_prompt", "history", "interrupt"]},
                 "workflow_path": {"type": "string"},
@@ -2833,7 +3304,8 @@ class ToolRegistry:
             }, ["action"]))
 
         if allow_tts:
-            _add(s("tts_studio_tool", "Synthesize speech via Edge TTS, ElevenLabs, or local XTTS v2 voice cloning (mode='clone'|'edge'|'elevenlabs').", {
+            _add(s("tts_studio_tool", "Voice Studio TTS & cloning bridge (action='synthesize'|'list_voices'|'health'; mode='clone'|'edge'|'elevenlabs').", {
+                "action": {"type": "string", "enum": ["synthesize", "list_voices", "health"]},
                 "text": {"type": "string"},
                 "segments": {"type": "array", "items": {"type": "object"}, "description": "Optional multi-scene segments [{id, text, lang}] returning exact per-segment timestamps."},
                 "output_path": {"type": "string"},
@@ -2852,18 +3324,76 @@ class ToolRegistry:
                 "tool": {"type": "string"},
                 "arguments": {"type": "object"},
             }, ["action"]))
+            _add(s("creative_app_control", "Zero-mouse programmatic control for Adobe Photoshop (COM/JSX), Adobe Premiere Pro (FCP7 XML timeline/.prproj/SRT/JSX), and Blender (headless bpy & live TCP bridge).", {
+                "app": {"type": "string", "enum": ["photoshop", "premiere", "blender"]},
+                "action": {"type": "string", "description": "Photoshop: status, launch, inspect_doc, create_doc, open_file, add_text_layer, place_image, modify_layer, export, run_jsx. Premiere: status, launch, inspect_project, build_timeline_xml, export_srt, generate_jsx. Blender: status, launch, inspect_scene, create_scene, render, export, run_bpy, install_live_bridge."},
+                "file_path": {"type": "string"},
+                "project_path": {"type": "string"},
+                "blend_path": {"type": "string"},
+                "image_path": {"type": "string"},
+                "output_path": {"type": "string"},
+                "sequence_name": {"type": "string"},
+                "video_clips": {"type": "array", "items": {"type": "string"}},
+                "audio_clips": {"type": "array", "items": {"type": "string"}},
+                "captions": {"type": "array", "items": {"type": "object"}},
+                "markers": {"type": "array", "items": {"type": "object"}},
+                "text": {"type": "string"},
+                "layer_name": {"type": "string"},
+                "visible": {"type": "boolean"},
+                "opacity": {"type": "number"},
+                "color": {"type": "string"},
+                "font_size": {"type": "integer"},
+                "x": {"type": "integer"},
+                "y": {"type": "integer"},
+                "width": {"type": "integer"},
+                "height": {"type": "integer"},
+                "resolution": {"type": "integer"},
+                "fps": {"type": "integer"},
+                "object_type": {"type": "string"},
+                "engine": {"type": "string"},
+                "script": {"type": "string"},
+                "script_path": {"type": "string"},
+                "blender_path": {"type": "string"},
+            }, ["app", "action"]))
 
         if allow_ffmpeg:
-            _add(s("ffmpeg_studio_tool", "Safe FFmpeg media tool for probe, stitch, mix_audio, and extract_frame.", {
-                "action": {"type": "string", "enum": ["probe", "stitch", "mix_audio", "extract_frame"]},
+            _add(s("ffmpeg_studio_tool", "Native Windows-safe FFmpeg + Pillow media studio: analyze_video_style (5-layer pacing/motion/color/audio/filmstrip blueprint), apply_video_style (transfer blueprint to images/video), inspect_video (storyboard QA), detect_silence/remove_silence (frame-synced), animate_images (10 varied non-repeating camera motions), burn_subtitles/text_overlay (Arabic-RTL safe), stitch/transitions, mix_audio, lipsync_align, trim, reframe_vertical, extract_frame, probe.", {
+                "action": {"type": "string", "enum": ["probe", "analyze_video_style", "apply_video_style", "inspect_video", "detect_silence", "remove_silence", "animate_images", "zoompan_broll", "burn_subtitles", "text_overlay", "kinetic_title", "stitch", "transitions", "mix_audio", "lipsync_align", "trim", "reframe_vertical", "extract_frame", "contact_sheet"]},
+                "style_blueprint_path": {"type": "string", "description": "Path to *_style_blueprint.json produced by analyze_video_style."},
+                "scene_threshold": {"type": "number", "description": "Scene cut sensitivity (0.08-0.85, default 0.28)."},
+                "max_scenes": {"type": "integer"},
+                "transcribe_audio": {"type": "boolean"},
                 "inputs": {"type": "array", "items": {"type": "string"}},
                 "video_path": {"type": "string"},
+                "image_path": {"type": "string"},
                 "audio_path": {"type": "string"},
                 "bgm_path": {"type": "string"},
                 "subtitles_path": {"type": "string"},
+                "captions": {"type": "array", "items": {"type": "object"}},
+                "text": {"type": "string"},
                 "output_path": {"type": "string"},
+                "output_dir": {"type": "string"},
+                "motion": {"type": "string", "description": "'auto' (non-repeating variety) or push_in_center, pull_out_reveal, pan_left_to_right, pan_right_to_left, tilt_up_hero, tilt_down_establish, diagonal_push_tr, diagonal_pull_bl, gentle_drift_orbit, punch_in_focus."},
+                "motions": {"type": "array", "items": {"type": "string"}},
+                "transition": {"type": "string", "description": "'auto', 'none', 'fade', 'smoothleft', 'dissolve', 'smoothright', 'wipeleft', 'circleopen'."},
+                "transition_duration": {"type": "number"},
+                "duration_sec": {"type": "number"},
+                "width": {"type": "integer"},
+                "height": {"type": "integer"},
+                "fps": {"type": "integer"},
+                "silence_threshold": {"type": "string"},
+                "silence_duration": {"type": "number"},
+                "pad_sec": {"type": "number"},
+                "position": {"type": "string", "enum": ["bottom", "top", "center", "lower_third"]},
+                "font_size": {"type": "integer"},
+                "start_sec": {"type": "number"},
+                "end_sec": {"type": "number"},
                 "bgm_volume": {"type": "number"},
+                "ducking": {"type": "boolean"},
+                "mode": {"type": "string"},
                 "timestamp": {"type": "string"},
+                "grid_cols": {"type": "integer"},
+                "grid_rows": {"type": "integer"},
             }, ["action"]))
 
         if include_whatsapp:

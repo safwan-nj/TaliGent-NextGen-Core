@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import logging
 from typing import List, Dict, Any, Optional, Tuple
 
@@ -146,13 +147,10 @@ class UIAutomationManager:
             logger.debug(f"get_target_window_bounds error: {e}")
         return None
 
-    def inspect_ui(self, max_elements: int = 50, window_title: Optional[str] = None) -> Dict[str, Any]:
+    def inspect_ui(self, max_elements: int = 50, window_title: Optional[str] = None, search: str = "", time_budget: float = 3.0) -> Dict[str, Any]:
         """
         Inspect the active application / browser window (or a specific window matching `window_title`).
-        Returns a structured semantic representation of interactive controls, prioritizing:
-        1. Browser Tabs (`TabItemControl`) & Address Bar (`EditControl`)
-        2. Webpage DOM (`DocumentControl` subtree: buttons, links, inputs, and key text values)
-        3. Standard application controls (while skipping noisy browser extension / bookmark bar clutter).
+        Includes a strict time budget so heavy Electron/Qt apps never stall, and optional `search` filter.
         """
         self.cached_elements.clear()
         if not self._uia_available or not self._auto:
@@ -183,6 +181,8 @@ class UIAutomationManager:
         self.latest_window_title = win_title
         win_title_low = win_title.lower()
         is_browser = any(b in win_title_low for b in ("chrome", "edge", "brave", "firefox", "opera", "vivaldi"))
+        search_low = str(search or "").strip().lower()
+        t_deadline = time.monotonic() + max(0.4, min(8.0, float(time_budget or 3.0)))
 
         interactive_types = {
             "ButtonControl", "EditControl", "HyperlinkControl",
@@ -244,6 +244,11 @@ class UIAutomationManager:
                 if len(txt) < 3 or len(txt) > 300:
                     return None
 
+            if search_low:
+                hay = f"{name} {auto_id} {type_name} {value or ''}".lower()
+                if search_low not in hay:
+                    return None
+
             key = (name[:80], type_name, cx // 12, cy // 12)
             if key in seen_keys:
                 return None
@@ -272,6 +277,8 @@ class UIAutomationManager:
             other_controls = []
 
             for c, depth in self._auto.WalkControl(target_win, maxDepth=9):
+                if time.monotonic() > t_deadline:
+                    break
                 type_name = getattr(c, "ControlTypeName", "")
                 if type_name == "DocumentControl":
                     doc_controls.append(c)
@@ -293,16 +300,18 @@ class UIAutomationManager:
             # For browsers, inspect inside the active Webpage DOM (DocumentControl) first!
             if is_browser and doc_controls:
                 for doc in doc_controls[:2]:
+                    if time.monotonic() > t_deadline:
+                        break
                     _extract_node(doc)
                     for sub_c, sub_depth in self._auto.WalkControl(doc, maxDepth=12):
-                        if count >= max_elements:
+                        if count >= max_elements or time.monotonic() > t_deadline:
                             break
                         _extract_node(sub_c, allow_text=True)
 
             # Fill remaining slots if needed (skipping bookmark/extension clutter when DOM was already read)
             if is_browser and count < min(20, max_elements):
                 for c in other_controls:
-                    if count >= max_elements:
+                    if count >= max_elements or time.monotonic() > t_deadline:
                         break
                     _extract_node(c)
         except Exception as e:
@@ -315,15 +324,15 @@ class UIAutomationManager:
             "elements": elements_list
         }
 
-    def format_ui_summary(self, max_elements: int = 50, window_title: Optional[str] = None) -> str:
-        """Format inspected elements + open desktop windows into a clean text hierarchy for prompt grounding."""
-        info = self.inspect_ui(max_elements=max_elements, window_title=window_title)
+    def format_ui_summary(self, max_elements: int = 50, window_title: Optional[str] = None, search: str = "") -> str:
+        """Format inspected elements + open desktop windows (with monitor index) into clean prompt grounding."""
+        info = self.inspect_ui(max_elements=max_elements, window_title=window_title, search=search)
         lines = []
         try:
             from tools.window_manager import WindowManager
             open_wins = WindowManager.list_open_windows()
             if open_wins:
-                win_strs = [f"\"{w['title']}\" (at {w['bbox'][0]},{w['bbox'][1]})" for w in open_wins[:8]]
+                win_strs = [f"\"{w['title']}\" (mon={w.get('monitor', 1)}, at {w['bbox'][0]},{w['bbox'][1]} {w['bbox'][2]}x{w['bbox'][3]})" for w in open_wins[:8]]
                 lines.append("OPEN DESKTOP WINDOWS: " + " | ".join(win_strs))
         except Exception:
             pass
@@ -332,17 +341,153 @@ class UIAutomationManager:
             lines.append(f"(Active Window: {info.get('window')}, No UIA controls detected)")
             return "\n".join(lines)
 
-        lines.append(f"=== ACTIVE WINDOW: \"{info['window']}\" ===")
+        hdr = f"=== ACTIVE WINDOW: \"{info['window']}\" ==="
+        if search:
+            hdr += f" (filter='{search}')"
+        lines.append(hdr)
         lines.append("INTERACTIVE CONTROLS & PAGE ELEMENTS:")
         for el in info["elements"]:
             pat_str = f" [{','.join(el['patterns'])}]" if el["patterns"] else ""
             val_str = f" Value=\"{el['value']}\"" if el.get("value") and el.get("value") != el.get("name") else ""
             lines.append(f"- #{el['id']} [{el['type']}] \"{el['name']}\"{pat_str}{val_str} -> center: {el['center']}")
         lines.append(
-            "\nTip: Use `invoke_element` with element_id (e.g. \"1\") to click buttons/tabs/links instantly without mouse, "
-            "or `manage_window` with `{\"title\": \"...\", \"command\": \"focus\"}` to switch to another open window."
+            "\nTips: Use `gui_batch` to chain multiple fast UI actions in 1 turn; `select_file_in_dialog` for Open/Save dialogs; "
+            "`click(element_id=..., button='double')` or `drag_and_drop` for ListItems/timelines; "
+            "`take_screenshot(window_title='...', annotate=True)` to SEE any window on Monitor 1 or 2 with #id badges."
         )
         return "\n".join(lines)
+
+    def get_element_center(self, identifier: Any) -> Optional[Tuple[int, int, str]]:
+        """Resolve an element_id (or label substring) to exact physical (x, y, name) coordinates."""
+        if not self.cached_elements:
+            self.inspect_ui()
+        node = self._resolve_node(identifier)
+        if not node:
+            self.inspect_ui()
+            node = self._resolve_node(identifier)
+        if not node:
+            return None
+        return (int(node.center[0]), int(node.center[1]), str(node.name))
+
+    def find_element_by_name(self, query: str, window_title: str = "", time_budget: float = 1.5) -> Optional[Dict[str, Any]]:
+        """Search a window for a control matching `query` (exact > starts-with > substring on interactive types)."""
+        q = str(query or "").strip().lower()
+        if not q:
+            return None
+        self.inspect_ui(max_elements=45, window_title=window_title or None, search=q, time_budget=time_budget)
+        if not self.cached_elements:
+            return None
+        pref_types = {"Button", "MenuItem", "TabItem", "Hyperlink", "Edit", "ComboBox", "ListItem", "CheckBox"}
+        best_node = None
+        best_score = -1
+        for node in self.cached_elements.values():
+            nm = (node.name or "").strip().lower()
+            aid = (node.automation_id or "").strip().lower()
+            score = 0
+            if nm == q or aid == q:
+                score = 100
+            elif nm.startswith(q) or aid.startswith(q):
+                score = 70
+            elif q in nm or q in aid:
+                score = 40
+            if node.control_type in pref_types:
+                score += 15
+            if score > best_score:
+                best_score = score
+                best_node = node
+        return best_node.to_dict() if best_node else None
+
+    def select_file_in_dialog(self, file_path: str, dialog_title: str = "Open", timeout_sec: float = 4.0) -> Dict[str, Any]:
+        """Reliably enter a Windows file path into an Open/Save dialog (#32770) and confirm it."""
+        if not self._uia_available or not self._auto:
+            return {"ok": False, "error": "Windows UI Automation backend is not available."}
+        win_path = os.path.normpath(str(file_path or "").strip().strip('"').strip("'"))
+        if not win_path or not os.path.exists(win_path):
+            return {"ok": False, "error": f"Target file does not exist on disk: '{win_path}'"}
+
+        from tools.window_manager import WindowManager
+        import ctypes
+        user32 = ctypes.windll.user32
+
+        dlg_titles = [dialog_title, "Open", "Save As", "Save", "Select File", "Import", "فتح", "حفظ"]
+        dlg_hwnd = None
+        for t in dlg_titles:
+            if not t:
+                continue
+            h = WindowManager.find_window(t)
+            if h:
+                dlg_hwnd = h
+                break
+        if not dlg_hwnd:
+            return {"ok": False, "error": f"No Open/Save file dialog window found (searched: {dlg_titles[:4]})."}
+
+        WindowManager.focus_window(dlg_hwnd)
+        time.sleep(0.15)
+        dlg_ctrl = self._auto.ControlFromHandle(dlg_hwnd)
+        if not dlg_ctrl:
+            return {"ok": False, "error": "Could not attach UIAutomation to Open/Save dialog."}
+
+        # Locate 'File name:' Edit control (standard Win32 AutomationId 1148 or Edit inside ComboBox)
+        file_edit = None
+        open_btn = None
+        for c, _d in self._auto.WalkControl(dlg_ctrl, maxDepth=6):
+            ct = getattr(c, "ControlTypeName", "")
+            aid = (getattr(c, "AutomationId", "") or "").strip()
+            nm = (getattr(c, "Name", "") or "").strip().lower()
+            if ct == "EditControl" and (aid == "1148" or "file name" in nm or "اسم الملف" in nm):
+                file_edit = c
+            elif ct == "ButtonControl" and (aid == "1" or nm in ("open", "save", "select", "ok", "فتح", "حفظ")):
+                open_btn = c
+        if file_edit is None:
+            # Fallback: pick last EditControl in dialog (typically File name box)
+            edits = [c for c, _d in self._auto.WalkControl(dlg_ctrl, maxDepth=6) if getattr(c, "ControlTypeName", "") == "EditControl"]
+            if edits:
+                file_edit = edits[-1]
+        if file_edit is None:
+            return {"ok": False, "error": "Could not locate 'File name:' edit box inside Open/Save dialog."}
+
+        set_ok = False
+        try:
+            pat = file_edit.GetValuePattern()
+            if pat:
+                pat.SetValue(win_path)
+                set_ok = True
+        except Exception:
+            pass
+        if not set_ok:
+            try:
+                from tools.clipboard_manager import ClipboardManager
+                ClipboardManager.set_text(win_path)
+                file_edit.SetFocus()
+                time.sleep(0.08)
+                self._auto.SendKeys("{Ctrl}a{Ctrl}v")
+                set_ok = True
+            except Exception as exc:
+                return {"ok": False, "error": f"Failed setting file path in dialog: {exc}"}
+
+        time.sleep(0.12)
+        if open_btn is not None:
+            try:
+                inv = open_btn.GetInvokePattern()
+                if inv:
+                    inv.Invoke()
+                else:
+                    open_btn.Click(simulateMove=False)
+            except Exception:
+                self._auto.SendKeys("{Enter}")
+        else:
+            self._auto.SendKeys("{Enter}")
+
+        # Verify dialog closed cleanly within timeout_sec
+        deadline = time.monotonic() + max(1.0, float(timeout_sec or 4.0))
+        while time.monotonic() < deadline:
+            if not user32.IsWindow(dlg_hwnd) or not user32.IsWindowVisible(dlg_hwnd):
+                return {"ok": True, "file_path": win_path, "output": f"Selected file and closed dialog cleanly: '{win_path}'"}
+            time.sleep(0.15)
+        return {
+            "ok": False,
+            "error": f"File path '{win_path}' was entered, but the Open/Save dialog stayed open (check if app rejects this extension or shows a modal prompt).",
+        }
 
     def invoke_element(self, identifier: Any) -> Dict[str, Any]:
         """
@@ -413,9 +558,16 @@ class UIAutomationManager:
                 pat = ctrl.GetLegacyIAccessiblePattern()
                 if pat:
                     pat.DoDefaultAction()
+                    extra_hint = ""
+                    if target_node.control_type in ("ListItem", "TreeItem", "DataItem"):
+                        extra_hint = (
+                            f" (Note: single-selected {target_node.control_type} at center {target_node.center}. "
+                            f"To open/add it to a timeline, use click(element_id='{target_node.id}', button='double') "
+                            f"or drag_and_drop(from_element='{target_node.id}', to_x=..., to_y=...) — do NOT keep single-clicking it!)"
+                        )
                     return {
                         "ok": True,
-                        "output": f"Successfully triggered #{target_node.id} '{target_node.name}' via LegacyIAccessible DoDefaultAction."
+                        "output": f"Successfully triggered #{target_node.id} '{target_node.name}' via LegacyIAccessible DoDefaultAction.{extra_hint}"
                     }
         except Exception as e:
             logger.debug(f"LegacyIAccessible failed on #{target_node.id}: {e}")

@@ -126,7 +126,7 @@ class MouseController:
         except Exception:
             pass
 
-    async def move_to(self, x: int, y: int, duration: float = 0.20):
+    async def move_to(self, x: int, y: int, duration: float = 0.04):
         if self.freeze.is_frozen:
             raise RuntimeError("Agent is frozen by user")
 
@@ -136,15 +136,15 @@ class MouseController:
         start_x, start_y = (float(v) for v in self.position)
         dist = math.hypot(target_x - start_x, target_y - start_y)
 
-        if dist < 6:
+        if dist < 6 or duration <= 0.02:
             self._set_position(target_x, target_y)
             return
 
         self._moving_count += 1
         try:
-            # Smooth cosine easing
-            steps = 8 if dist > 120 else 4
-            step_delay = max(0.012, duration / steps)
+            # Fast snappy cosine easing (max 3 steps — smooth without wasting seconds)
+            steps = 3 if dist > 80 else 2
+            step_delay = max(0.008, duration / steps)
 
             for i in range(1, steps + 1):
                 if self.freeze.is_frozen:
@@ -166,9 +166,9 @@ class MouseController:
 
         self._moving_count += 1
         try:
-            # First smoothly position the cursor over target
-            await self.move_to(x, y, duration=0.12)
-            await asyncio.sleep(0.04)
+            # Snappy positioning over target
+            await self.move_to(x, y, duration=0.03)
+            await asyncio.sleep(0.015)
 
             btn_str = str(button).lower().strip()
             is_right = btn_str in ("right", "secondary")
@@ -198,13 +198,13 @@ class MouseController:
                     inp_up.mi.dwFlags = up_flag
 
                     user32.SendInput(1, ctypes.byref(inp_down), ctypes.sizeof(INPUT))
-                    await asyncio.sleep(0.05)
+                    await asyncio.sleep(0.015)
                     user32.SendInput(1, ctypes.byref(inp_up), ctypes.sizeof(INPUT))
 
                     if is_double:
-                        await asyncio.sleep(0.08)
+                        await asyncio.sleep(0.045)
                         user32.SendInput(1, ctypes.byref(inp_down), ctypes.sizeof(INPUT))
-                        await asyncio.sleep(0.05)
+                        await asyncio.sleep(0.015)
                         user32.SendInput(1, ctypes.byref(inp_up), ctypes.sizeof(INPUT))
 
                     clicked_ok = True
@@ -220,19 +220,72 @@ class MouseController:
         finally:
             self._moving_count -= 1
 
-    async def drag(self, x1: int, y1: int, x2: int, y2: int):
+    async def drag(self, x1: int, y1: int, x2: int, y2: int, duration: float = 0.18):
         if self.freeze.is_frozen:
             raise RuntimeError("Agent is frozen by user")
 
+        from core.calibration import calibration_manager
+        sx, sy = calibration_manager.map_coordinates(float(x1), float(y1))
+        ex, ey = calibration_manager.map_coordinates(float(x2), float(y2))
+
         self._moving_count += 1
         try:
-            await self.move_to(x1, y1, duration=0.15)
-            self.mouse.press(Button.left)
-            await asyncio.sleep(0.08)
-            await self.move_to(x2, y2, duration=0.35)
-            await asyncio.sleep(0.05)
-            self.mouse.release(Button.left)
-            logger.info(f"Dragged from ({x1}, {y1}) to ({x2}, {y2})")
+            self._set_position(sx, sy)
+            await asyncio.sleep(0.03)
+
+            dragged_ok = False
+            if sys.platform == "win32":
+                try:
+                    _ensure_desktop_attached()
+                    import ctypes
+                    user32 = ctypes.windll.user32
+                    vx = calibration_manager.virtual_left
+                    vy = calibration_manager.virtual_top
+                    vw = max(1, calibration_manager.virtual_width - 1)
+                    vh = max(1, calibration_manager.virtual_height - 1)
+
+                    down = INPUT()
+                    down.type = 0
+                    down.mi.dwFlags = 0x0002  # MOUSEEVENTF_LEFTDOWN
+                    user32.SendInput(1, ctypes.byref(down), ctypes.sizeof(INPUT))
+                    await asyncio.sleep(0.04)
+
+                    steps = 8
+                    step_delay = max(0.012, float(duration or 0.18) / steps)
+                    for i in range(1, steps + 1):
+                        if self.freeze.is_frozen:
+                            break
+                        t = i / steps
+                        eased = 0.5 * (1.0 - math.cos(math.pi * t))
+                        cx = int(round(sx + (ex - sx) * eased))
+                        cy = int(round(sy + (ey - sy) * eased))
+                        self.last_set_position = (cx, cy)
+                        mv = INPUT()
+                        mv.type = 0
+                        mv.mi.dx = int((cx - vx) * 65535 / vw)
+                        mv.mi.dy = int((cy - vy) * 65535 / vh)
+                        mv.mi.dwFlags = 0x0001 | 0x8000 | 0x4000
+                        user32.SetCursorPos(cx, cy)
+                        user32.SendInput(1, ctypes.byref(mv), ctypes.sizeof(INPUT))
+                        await asyncio.sleep(step_delay)
+
+                    await asyncio.sleep(0.03)
+                    up = INPUT()
+                    up.type = 0
+                    up.mi.dwFlags = 0x0004  # MOUSEEVENTF_LEFTUP
+                    user32.SendInput(1, ctypes.byref(up), ctypes.sizeof(INPUT))
+                    dragged_ok = True
+                except Exception as e:
+                    logger.debug(f"Win32 SendInput drag error: {e}")
+
+            if not dragged_ok:
+                await self.move_to(sx, sy, duration=0.05)
+                self.mouse.press(Button.left)
+                await asyncio.sleep(0.05)
+                await self.move_to(ex, ey, duration=max(0.12, float(duration or 0.18)))
+                await asyncio.sleep(0.04)
+                self.mouse.release(Button.left)
+            logger.info(f"Dragged from ({sx}, {sy}) to ({ex}, {ey})")
         finally:
             self._moving_count -= 1
 

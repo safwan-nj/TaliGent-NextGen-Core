@@ -257,6 +257,11 @@ class CoreEngine:
             self.attached_image_base64 = attached_image.split(",", 1)[1] if "," in attached_image else attached_image
         if hasattr(self.llm, "total_tokens_accumulated"):
             self.llm.total_tokens_accumulated = 0
+        try:
+            import core.bus as _cb
+            _cb.clear_long_task_interrupt()
+        except Exception:
+            pass
         self.freeze_controller.resume()
         try:
             loop = asyncio.get_running_loop()
@@ -272,8 +277,25 @@ class CoreEngine:
             self.set_goal(clean)
             return True
         logger.info(f"Queuing live steering directive: '{clean[:120]}'")
-        self._steer_queue.append(clean)
+        if not self._steer_queue or self._steer_queue[-1] != clean:
+            self._steer_queue.append(clean)
         self._steer_interrupt = True
+        try:
+            import core.bus as _cb
+            _cb.request_long_task_interrupt("steer", clean)
+            if getattr(_cb, "comfy_watcher_active", False):
+                def _interrupt_comfy_steer() -> None:
+                    try:
+                        import urllib.request
+                        from core.integrations import integrations_manager
+                        base = str((integrations_manager.load_config().get("comfyui") or {}).get("base_url") or "http://127.0.0.1:8188").strip().rstrip("/")
+                        req = urllib.request.Request(f"{base}/interrupt", data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+                        urllib.request.urlopen(req, timeout=3.0).read()
+                    except Exception:
+                        pass
+                threading.Thread(target=_interrupt_comfy_steer, daemon=True).start()
+        except Exception:
+            pass
         if hasattr(self.llm, "abort"):
             try:
                 self.llm.abort()
@@ -290,6 +312,11 @@ class CoreEngine:
         self._cancel_requested = True
         self._steer_interrupt = False
         self._steer_queue.clear()
+        try:
+            import core.bus as _cb
+            _cb.request_long_task_interrupt("cancel", "")
+        except Exception:
+            pass
 
         def _interrupt_comfy() -> None:
             try:

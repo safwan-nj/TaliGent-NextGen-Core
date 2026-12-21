@@ -244,15 +244,28 @@ MEDIA & AUDIO/VIDEO GUIDANCE:
 """
 
 COMFYUI_MEDIA_DIRECTIVE = """
-COMFYUI & AI MEDIA GENERATION TOOLS:
+COMFYUI, LTXDESKTOP, VOICE STUDIO & MEDIA PRODUCTION TOOLS:
+- `comfyui_architect`: {"action": "inventory"|"inspect_node"|"build_workflow"|"build_and_run", "task": "t2i"|"i2i"|"t2v"|"i2v"|"lipsync"|"voice_clone"|"tts"|"music", "engine": str, "preferred_model": str, "node_type": str, "prompt": str, "text": str, "image_path": str, "video_path": str, "audio_path": str, "aspect_ratio": str, "duration_sec": number, "save_path": str} — **UNIFIED AUTONOMOUS COMFYUI BRAIN**: Discovers ALL installed models & custom nodes on the user's machine (image, video, lip-sync, cinematic voice cloning/TTS, music), inspects exact live `/object_info` schemas (never guesses node inputs), and dynamically synthesizes + validates + runs complete ComfyUI API workflows for LTX, Wan, Flux, Chatterbox/F5-TTS/CosyVoice voice cloning, and LatentSync/MuseTalk/Sonic lip-sync! ALWAYS call `comfyui_architect(action='inventory')` first when unsure which models/nodes are installed.
 - `comfyui_server_control`: {"action": "status"|"start"|"stop", "comfyui_dir": str} — Programmatically check, start headlessly in the background (using `python_embeded\\python.exe -s ComfyUI\\main.py`, NEVER `.bat`), wait until port 8188 is ready, or cleanly stop ComfyUI to free GPU VRAM and RAM.
-- `comfyui_studio_run`: {"mode": "t2i"|"i2i"|"character_sheet"|"expression_sheet"|"location_sheet"|"t2v"|"i2v", "prompt": str, "image_path": str, "workflow_path": str, "output_dir": str, "overrides": dict, "duration_sec": int, "aspect_ratio": str, "width": int, "height": int} — Generate/animate images & video via local ComfyUI with live Watcher tracking. Supports BOTH built-in templates AND ANY custom ComfyUI API workflow JSON via `workflow_path` (e.g. LTX, Wan, custom Flux) with optional `overrides` and `output_dir`.
-- `comfyui`: {"action": "status"|"list_models"|"capabilities"|"inspect_workflow"|"queue_prompt"|"history"|"interrupt", "workflow_path": str, "workflow": dict, "overrides": dict, "prompt": str, "image_path": str, "output_dir": str, "node_type": str} — Direct programmatic API bridge to local ComfyUI (default `http://127.0.0.1:8188`). Use `capabilities` to discover installed models and classify all workspace workflows (`image` vs `video`), and use `inspect_workflow` first to verify `output_type` and exact node IDs without overwriting the file! ALWAYS include the returned clickable `[filename](file:///...)` link in your final response.
+- `comfyui_studio_run`: {"mode": "t2i"|"i2i"|"character_sheet"|"expression_sheet"|"location_sheet"|"t2v"|"i2v", "engine": "ltx"|"wan"|"minimax"|"flux"|"sdxl"|"custom", "prompt": str, "image_path": str, "video_path": str, "audio_path": str, "workflow_path": str, "output_dir": str, "overrides": dict, "duration_sec": int, "aspect_ratio": str, "width": int, "height": int} — Generate/animate images & video via local ComfyUI with live Watcher tracking. ALWAYS pass `workflow_path` (or `engine`) when the user requests LTX, Wan, custom workflow, or lip-sync; NEVER silently default to MiniMax!
+- `ltx_desktop_tool`: {"action": "status"|"launch"|"api_request"|"list_workflows", "base_url": str, "endpoint": str, "method": str, "payload": dict, "executable_path": str} — Dedicated programmatic bridge for LTXDesktop & LTX workflow discovery (never falls back to MiniMax).
+- `comfyui`: {"action": "status"|"list_models"|"capabilities"|"inspect_workflow"|"queue_prompt"|"history"|"interrupt", "workflow_path": str, "workflow": dict, "overrides": dict, "prompt": str, "image_path": str, "output_dir": str, "node_type": str} — Direct API bridge to local ComfyUI (default `http://127.0.0.1:8188`). Use `capabilities` to discover installed models and classify all workspace workflows (`image` vs `video`), and `inspect_workflow` to verify `output_type` and exact node IDs without overwriting the file! ALWAYS include the returned clickable `[filename](file:///...)` link in your final response.
+- `tts_studio_tool`: {"action": "synthesize"|"list_voices"|"health", "text": str, "segments": list, "mode": "edge"|"elevenlabs"|"clone", "voice": str, "lang": str, "output_path": str, "device": "auto"|"cuda"|"cpu"} — Built-in Voice Studio bridge (Edge TTS, ElevenLabs, and lightweight XTTS v2 cloning). For cinematic movie-quality voice cloning inside ComfyUI, prefer `comfyui_architect(task='voice_clone', ...)` when ComfyUI TTS nodes are installed!
+- `ffmpeg_studio_tool`: Native Windows-safe FFmpeg + Pillow media engine:
+  * `analyze_video_style`: **5-layer video understanding & style learner** (scene cuts & pacing, real inter-frame camera motion, color grade fingerprint + FFmpeg filter, audio loudness/silence/Whisper transcript, and Temporal Scene Filmstrip PNG `[START | MID | END]` per scene + `style_blueprint.json`). ALWAYS call `inspect_image` on the returned filmstrip PNG to actually see motion & caption style!
+  * `apply_video_style`: Transfers a learned `style_blueprint.json` (pacing, camera motion sequence, transitions, color grade) directly onto new images or videos!
+  * `inspect_video`: creates a labeled timestamped storyboard contact sheet + silence/motion/black-frame QA. ALWAYS call `inspect_image` on the returned storyboard PNG before reporting success!
+  * `detect_silence` / `remove_silence`: exact pause/dead-air report & frame-synced A/V jump-cut trimming (zero lip-sync drift).
+  * `animate_images` / `zoompan_broll`: 10 distinct non-repeating cinematic camera motions (`motion="auto"`) + varied `xfade` transitions (`transition="auto"`) — NEVER repeat the same static move across scenes!
+  * `burn_subtitles` / `text_overlay` / `kinetic_title`: Pillow Arabic-RTL & English safe rounded caption/title overlays (zero Windows `drawtext` escaping bugs).
+  * `stitch` / `transitions` / `mix_audio` / `lipsync_align` / `trim` / `reframe_vertical` / `extract_frame` / `probe`.
+- `creative_app_control`: Zero-mouse programmatic control for **Adobe Photoshop** (Windows COM + ExtendScript JSX), **Adobe Premiere Pro** (multi-track FCP7 XML timeline, `.prproj` inspector, SRT, JSX), and **Blender** (headless `bpy` + live TCP bridge). ALWAYS prefer `creative_app_control` over screenshot-and-mouse guessing!
 
-ADAPTIVE COMFYUI MODALITY RULES:
+ADAPTIVE COMFYUI & CREATIVE QUALITY RULES:
+- Strictly obey the user's requested workflow/engine (`ltx`, `wan`, `LTXDesktop`, `VoiceStudio`, custom `.json`). NEVER silently fall back to MiniMax when another engine or workflow was requested.
 - Never assume a video workflow (`output_type='video'`, `SaveVideo`/`CreateVideo`) can produce a still image, and never pass `.mp4` as `image_path`!
-- Discover available models and workflows on any machine via `comfyui(action='capabilities')`, inspect node graphs via `comfyui(action='inspect_workflow', workflow_path=...)`, use `comfyui_studio_run(workflow_path=..., ...)` ONLY when that workflow's modality matches the task (`video` vs `image`), and never overwrite custom `.json` workflows with dummy stubs.
-- Workflow names (e.g., `comfy/image_z_image_turbo.json`) belong in `workflow_path` or `project_plan(action='add_rule', ...)` — NEVER edit a ComfyUI `.json` workflow file to put a workflow filename inside `unet_name`/`ckpt_name`!
+- Workflow names belong in `workflow_path` or `project_plan(action='add_rule', ...)` — NEVER edit a ComfyUI `.json` workflow file to put a workflow filename inside `unet_name`/`ckpt_name`!
+- After generating or editing any video, inspect it with `ffmpeg_studio_tool(action='inspect_video')` + `inspect_image` before reporting success.
 """
 
 NATIVE_SYSTEM_PROMPT = """You are TaliGent (صافي / Safi), an autonomous software engineer and desktop assistant on Windows.
@@ -304,6 +317,7 @@ You are executing ONE focused stage from an approved plan in a clean context:
 WINDOWS & INFRASTRUCTURE RULES:
 - PowerShell commands use `;` (never `&&`). Use `curl.exe -sS` or `Invoke-WebRequest -UseBasicParsing` for HTTP checks.
 - Always use forward slashes in Windows file paths inside JSON tool arguments (e.g. "D:/folder/story_merged.md") so backslashes like \\s, \\d, \\t, \\A never break tool-call JSON parsing.
+- FAST SMOOTH DESKTOP CONTROL RULES: Prefer `gui_batch` to chain multiple UI actions in 1 turn; ALWAYS use `select_file_in_dialog(file_path=...)` for Open/Save dialogs (never click/type into File name boxes manually); use `click(element_id=..., button='double')` or `drag_and_drop` for media/ListItems (NEVER loop clicking the same element more than twice!); use `take_screenshot(window_title='...', annotate=True)` to inspect apps on Monitor 1 OR Monitor 2; if the user interrupts/steers asking what you are doing or saying stop, stop calling tools immediately and reply in text.
 - Keep ports `3000` (TaliGent Web UI) and `8765` (TaliGent WebSocket) strictly untouched: NEVER kill processes on `3000`/`8765` and NEVER bind a user server to `3000` or `8765`.
 - Start long-running servers with `background=true` on the project's configured port (e.g. `4301`).
 - In Node.js ESM (`"type": "module"`), `__dirname` is not defined (use `import.meta.dirname` or `fileURLToPath(import.meta.url)`), and when building a server verify it responds cleanly (not just syntax check) before finishing.
@@ -325,6 +339,7 @@ CORE RULES:
 WINDOWS RULES:
 - PowerShell uses `;` (never `&&`). Use `curl.exe -sS` or `Invoke-WebRequest -UseBasicParsing`.
 - Always use forward slashes in Windows file paths inside JSON tool arguments (e.g. "D:/folder/story_merged.md") so backslashes like \\s, \\d, \\t, \\A never break tool-call JSON parsing.
+- FAST SMOOTH DESKTOP CONTROL RULES: Prefer `gui_batch` to chain multiple UI actions in 1 turn; ALWAYS use `select_file_in_dialog(file_path=...)` for Open/Save dialogs (never click/type into File name boxes manually); use `click(element_id=..., button='double')` or `drag_and_drop` for media/ListItems (NEVER loop clicking the same element more than twice!); use `take_screenshot(window_title='...', annotate=True)` to inspect apps on Monitor 1 OR Monitor 2; if the user interrupts/steers asking what you are doing or saying stop, stop calling tools immediately and reply in text.
 - Ports `3000` and `8765` belong to TaliGent itself: NEVER kill processes on `3000`/`8765` and NEVER bind user servers to `3000`/`8765`."""
 
 # =====================================================================
@@ -465,6 +480,15 @@ I18N_MESSAGES = {
         "watcher_disappeared": "توقفت المهمة في طابور ComfyUI دون مخرجات.",
         "watcher_vram": " | ذاكرة GPU: {used:.1f}/{total:.1f} GB",
         "watcher_progress": "⏳ حارس المهام: التوليد مستمر في ComfyUI ({elapsed}) — {state}{step}{vram}",
+        "watcher_cmd_running": "⏳ قيد التنفيذ ({elapsed})",
+        "watcher_step_label": "الخطوة {val}/{mx} ({pct}%)",
+        "watcher_comfy_running": "⚙️ قيد التنفيذ في ComfyUI ({elapsed}) — {step}",
+        "watcher_steered_user": "🎯 تم مقاطعة المهمة بناءً على توجيه المستخدم الفوري.",
+        "watcher_server_starting": "🚀 جاري تشغيل خادم ComfyUI برمجياً في الخلفية (PID={pid})...",
+        "watcher_server_waiting": "⏳ جاري انتظار جاهزية خادم ComfyUI على المنفذ {port} ({elapsed})...",
+        "watcher_server_ready": "✅ خادم ComfyUI جاهز ويعمل على {base_url} ({elapsed})",
+        "watcher_server_exited": "❌ توقف تشغيل ComfyUI برمز خروج {rc}",
+        "watcher_server_timeout": "⚠️ انتهت مهلة انتظار جاهزية ComfyUI ({timeout}s)",
     },
     "en": {
         "stage_progress": "📋 Stage [{pos}/{total}]: {title}",
@@ -508,6 +532,15 @@ I18N_MESSAGES = {
         "watcher_disappeared": "ComfyUI task left queue with no outputs.",
         "watcher_vram": " | GPU VRAM: {used:.1f}/{total:.1f} GB",
         "watcher_progress": "⏳ Task Watcher: ComfyUI still generating ({elapsed}) — {state}{step}{vram}",
+        "watcher_cmd_running": "⏳ Running ({elapsed})",
+        "watcher_step_label": "Step {val}/{mx} ({pct}%)",
+        "watcher_comfy_running": "⚙️ Running in ComfyUI ({elapsed}) — {step}",
+        "watcher_steered_user": "🎯 Task interrupted for live user steering.",
+        "watcher_server_starting": "🚀 Starting ComfyUI server in background (PID={pid})...",
+        "watcher_server_waiting": "⏳ Waiting for ComfyUI server on port {port} ({elapsed})...",
+        "watcher_server_ready": "✅ ComfyUI server is ready at {base_url} ({elapsed})",
+        "watcher_server_exited": "❌ ComfyUI exited with code {rc}",
+        "watcher_server_timeout": "⚠️ Timed out waiting for ComfyUI readiness ({timeout}s)",
     },
     "de": {
         "stage_progress": "📋 Phase [{pos}/{total}]: {title}",
@@ -551,6 +584,15 @@ I18N_MESSAGES = {
         "watcher_disappeared": "ComfyUI-Aufgabe ohne Ausgabe aus der Warteschlange entfernt.",
         "watcher_vram": " | GPU VRAM: {used:.1f}/{total:.1f} GB",
         "watcher_progress": "⏳ Task Watcher: Generierung läuft in ComfyUI ({elapsed}) — {state}{step}{vram}",
+        "watcher_cmd_running": "⏳ Wird ausgeführt ({elapsed})",
+        "watcher_step_label": "Schritt {val}/{mx} ({pct}%)",
+        "watcher_comfy_running": "⚙️ Läuft in ComfyUI ({elapsed}) — {step}",
+        "watcher_steered_user": "🎯 Aufgabe für direkte Benutzersteuerung unterbrochen.",
+        "watcher_server_starting": "🚀 ComfyUI-Server wird im Hintergrund gestartet (PID={pid})...",
+        "watcher_server_waiting": "⏳ Warte auf ComfyUI-Server auf Port {port} ({elapsed})...",
+        "watcher_server_ready": "✅ ComfyUI-Server bereit unter {base_url} ({elapsed})",
+        "watcher_server_exited": "❌ ComfyUI beendet mit Code {rc}",
+        "watcher_server_timeout": "⚠️ Zeitüberschreitung beim Warten auf ComfyUI ({timeout}s)",
     },
 }
 

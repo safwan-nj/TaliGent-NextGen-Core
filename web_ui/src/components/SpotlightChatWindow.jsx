@@ -47,6 +47,7 @@ export default function SpotlightChatWindow({
   onMaximize,
   onClose,
   onStopExecution,
+  onSteer,
   onToggleHistory,
   isHistoryOpen = false,
   onCloseHistory,
@@ -301,6 +302,7 @@ export default function SpotlightChatWindow({
       {/* 7. Bottom Input Bar with Real Tool Functions */}
       <SpotlightInputBar 
         onSendMessage={onSendMessage}
+        onSteer={onSteer}
         activeModel={activeModel}
         activeProvider={activeProvider}
         onSelectModel={onSelectModel}

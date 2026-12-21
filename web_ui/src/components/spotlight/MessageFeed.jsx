@@ -1077,7 +1077,7 @@ export default function MessageFeed({
                   className="px-2 py-0.5 rounded-md bg-red-500/20 hover:bg-red-500/40 border border-red-400/40 text-red-200 text-[11px] font-semibold cursor-pointer transition-colors"
                   title={t('stopExecution') || 'Stop'}
                 >
-                  ⏹ {t('stopExecution') || 'إيقاف'}
+                  ⏹ {t('stopExecution') || 'Stop'}
                 </button>
               )}
             </div>

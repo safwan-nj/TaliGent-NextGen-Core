@@ -226,6 +226,18 @@ class BusManager:
                         })
                         await self.broadcast_raw({"type": "state_change", "state": "idle", "force": True})
 
+                elif msg_type == "set_language":
+                    from core.capabilities import capabilities as _caps
+                    new_lang = str(data.get("language") or "en").strip().lower()[:2]
+                    if new_lang not in ("ar", "en", "de"):
+                        new_lang = "en"
+                    setattr(_caps, "ui_language", new_lang)
+                    logger.info(f"BusManager: UI language synced -> {new_lang}")
+                    await websocket.send(json.dumps({
+                        "type": "language_updated",
+                        "language": new_lang,
+                    }))
+
                 elif msg_type == "capabilities":
                     caps = data.get("capabilities", {})
                     from core.capabilities import capabilities
@@ -893,6 +905,33 @@ class BusManager:
 
 # Global instance
 bus_manager = None
+
+# Cross-module long-task interruption & live-steering coordination flags
+comfy_cancel_requested: bool = False
+comfy_steer_requested: bool = False
+comfy_steer_message: str = ""
+comfy_watcher_active: bool = False
+
+
+def request_long_task_interrupt(reason: str = "cancel", message: str = "") -> None:
+    """Signal active long-running watcher/subprocess tasks to abort for cancel or live user steering."""
+    global comfy_cancel_requested, comfy_steer_requested, comfy_steer_message
+    if reason == "steer":
+        comfy_steer_requested = True
+        comfy_steer_message = str(message or "").strip()
+    else:
+        comfy_cancel_requested = True
+        comfy_steer_requested = False
+        comfy_steer_message = ""
+
+
+def clear_long_task_interrupt() -> None:
+    """Reset long-task cancel/steer coordination flags when starting a new goal."""
+    global comfy_cancel_requested, comfy_steer_requested, comfy_steer_message
+    comfy_cancel_requested = False
+    comfy_steer_requested = False
+    comfy_steer_message = ""
+
 
 def init_bus(config: Any, freeze_controller: Any) -> BusManager:
     global bus_manager

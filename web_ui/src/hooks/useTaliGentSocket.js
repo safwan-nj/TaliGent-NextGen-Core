@@ -538,6 +538,8 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
           clearTimeout(reconnectTimerRef.current);
           reconnectTimerRef.current = null;
         }
+        // Sync active UI language immediately on WebSocket connect
+        socketRef.current.send(JSON.stringify({ type: 'set_language', language: getActiveSocketLang() }));
         // Fetch sessions, tools, integrations, and Open-Core / Pro status on connect
         socketRef.current.send(JSON.stringify({ type: 'get_sessions' }));
         socketRef.current.send(JSON.stringify({ type: 'get_tools_config' }));
@@ -1426,6 +1428,18 @@ export function useTaliGentSocket(url = 'ws://127.0.0.1:8765') {
       }));
     }
   }, [activeProvider]);
+
+  // Keep backend ui_language synchronized immediately when user switches language
+  useEffect(() => {
+    const handleLangSync = (e) => {
+      const nextLang = String(e?.detail || getActiveSocketLang() || 'en').trim().toLowerCase().slice(0, 2);
+      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+        socketRef.current.send(JSON.stringify({ type: 'set_language', language: nextLang }));
+      }
+    };
+    window.addEventListener('taligent:language-changed', handleLangSync);
+    return () => window.removeEventListener('taligent:language-changed', handleLangSync);
+  }, []);
 
   // updateProviderConfig: sync provider, baseUrl, apiKey, and modelName with backend & multi-provider modelsList
   const updateProviderConfig = useCallback((cfg) => {

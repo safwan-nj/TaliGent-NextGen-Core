@@ -332,9 +332,12 @@ class TaskOrchestrator:
                     pass
 
         try:
+            import core.bus as _cb_orch
             while True:
                 if self._is_cancelled():
                     return AgentRunResult(ok=False, steps_taken=total_steps, files_modified=all_files, tool_history=all_history, aborted=True)
+                if getattr(_cb_orch, "comfy_steer_requested", False):
+                    return AgentRunResult(ok=True, final_text=last_reply, steps_taken=total_steps, files_modified=all_files, tool_history=all_history, comfy_media=last_comfy_media, steered_stop=True)
 
                 plan_state = TaskStore.load(ws_root, fallback_state=self._session_plan)
                 task = TaskStore.next_pending_task(plan_state, include_failed=resume_failed)
@@ -394,6 +397,17 @@ class TaskOrchestrator:
 
                 if res.aborted:
                     return AgentRunResult(ok=False, steps_taken=total_steps, files_modified=all_files, tool_history=all_history, aborted=True)
+                if getattr(res, "steered_stop", False):
+                    return AgentRunResult(
+                        ok=True,
+                        final_text=res.final_text,
+                        steps_taken=total_steps,
+                        files_modified=all_files,
+                        tool_history=all_history,
+                        comfy_media=last_comfy_media,
+                        steered_stop=True,
+                        final_messages=res.final_messages,
+                    )
 
                 if not res.ok:
                     logger.info(f"Stage {tid} failed ({res.error}); retrying once in a fresh context.")
@@ -419,6 +433,17 @@ class TaskOrchestrator:
                         last_comfy_media = res.comfy_media
                     if res.aborted:
                         return AgentRunResult(ok=False, steps_taken=total_steps, files_modified=all_files, tool_history=all_history, aborted=True)
+                    if getattr(res, "steered_stop", False):
+                        return AgentRunResult(
+                            ok=True,
+                            final_text=res.final_text,
+                            steps_taken=total_steps,
+                            files_modified=all_files,
+                            tool_history=all_history,
+                            comfy_media=last_comfy_media,
+                            steered_stop=True,
+                            final_messages=res.final_messages,
+                        )
 
                 if res.ok:
                     last_reply = res.final_text

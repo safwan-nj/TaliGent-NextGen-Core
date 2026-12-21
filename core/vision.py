@@ -136,12 +136,172 @@ class VisionProvider:
         if not self._available:
             return None
         from core.capabilities import capabilities
-        if not capabilities.vision_enabled or capabilities.workspace_root:
+        if not capabilities.vision_enabled:
             return None
         with self._lock:
             if self.latest_frame:
                 return self.latest_frame.frame
             return None
+
+    def capture_on_demand(
+        self,
+        window_title: str = "",
+        monitor: int = 0,
+        annotate_elements: bool = True,
+        max_width: int = 1280,
+    ) -> dict:
+        """
+        Capture an exact window (across ANY monitor, including Monitor 2) or specified monitor on demand,
+        even when workspace_root is set. Uses mss + Pillow (works even if cv2 is unavailable).
+        When annotate_elements=True, overlays numbered Set-of-Mark (#id) badges for cached UIA elements.
+        """
+        import base64
+        import io
+        from PIL import Image, ImageDraw
+        from core.capabilities import capabilities
+
+        if not capabilities.vision_enabled:
+            return {"ok": False, "error": "Screen vision is disabled (/vision-disable)."}
+        if mss is None:
+            return {"ok": False, "error": f"mss screen capture unavailable ({_VISION_IMPORT_ERROR})."}
+
+        with mss.mss() as sct:
+            all_monitors = sct.monitors  # [0]=virtual desktop, [1]=primary, [2]=second, ...
+            virt = all_monitors[0]
+            v_left, v_top = int(virt["left"]), int(virt["top"])
+            v_right, v_bottom = v_left + int(virt["width"]), v_top + int(virt["height"])
+            monitors_info = [
+                {
+                    "index": idx,
+                    "left": int(m["left"]),
+                    "top": int(m["top"]),
+                    "width": int(m["width"]),
+                    "height": int(m["height"]),
+                }
+                for idx, m in enumerate(all_monitors[1:], 1)
+            ]
+
+            target_rect = None
+            target_label = "primary"
+            if window_title or (not monitor or int(monitor) <= 0):
+                try:
+                    from core.ui_automation import ui_automation_manager
+                    b = ui_automation_manager.get_target_window_bounds(window_title or None)
+                    if b and b.get("rect"):
+                        r = b["rect"]
+                        rx = max(v_left, int(r["x"]))
+                        ry = max(v_top, int(r["y"]))
+                        rr = min(v_right, int(r["x"]) + int(r["width"]))
+                        rb = min(v_bottom, int(r["y"]) + int(r["height"]))
+                        if rr - rx >= 100 and rb - ry >= 80:
+                            target_rect = {"left": rx, "top": ry, "width": rr - rx, "height": rb - ry}
+                            target_label = b.get("title") or "target_window"
+                except Exception:
+                    pass
+
+            if target_rect is None:
+                m_idx = int(monitor or 1)
+                if 1 <= m_idx < len(all_monitors):
+                    m = all_monitors[m_idx]
+                    target_rect = {"left": int(m["left"]), "top": int(m["top"]), "width": int(m["width"]), "height": int(m["height"])}
+                    target_label = f"monitor_{m_idx}"
+                else:
+                    m = all_monitors[1] if len(all_monitors) > 1 else all_monitors[0]
+                    target_rect = {"left": int(m["left"]), "top": int(m["top"]), "width": int(m["width"]), "height": int(m["height"])}
+                    target_label = "monitor_1"
+
+            shot = sct.grab(target_rect)
+            img = Image.frombytes("RGB", (shot.width, shot.height), shot.bgra, "raw", "BGRX")
+
+        ox, oy = int(target_rect["left"]), int(target_rect["top"])
+        ow, oh = int(target_rect["width"]), int(target_rect["height"])
+        annotated_count = 0
+        elements_legend: List[str] = []
+
+        if annotate_elements:
+            try:
+                from core.ui_automation import ui_automation_manager
+                # Auto-populate UIA cache if empty or window changed so screenshots aren't blind
+                need_scan = (not ui_automation_manager.cached_elements) or (
+                    window_title and window_title.lower() not in (ui_automation_manager.latest_window_title or "").lower()
+                )
+                if need_scan:
+                    ui_automation_manager.inspect_ui(
+                        max_elements=45,
+                        window_title=window_title or None,
+                        time_budget=1.2,
+                    )
+
+                # Draw crisp physical-pixel coordinate grid & edge ruler BEFORE resizing!
+                # Model reads EXACT physical OS coordinates straight off the image — ZERO scaling math.
+                base_rgba = img.convert("RGBA")
+                grid_layer = Image.new("RGBA", base_rgba.size, (0, 0, 0, 0))
+                gdraw = ImageDraw.Draw(grid_layer)
+                step = 200
+                first_gx = ((ox + step - 1) // step) * step
+                for gx in range(first_gx, ox + ow, step):
+                    lx = gx - ox
+                    gdraw.line([(lx, 0), (lx, oh)], fill=(255, 255, 255, 58), width=1)
+                    lbl = str(gx)
+                    gdraw.rectangle([lx + 2, 26, lx + 8 + len(lbl) * 7, 42], fill=(0, 0, 0, 195))
+                    gdraw.text((lx + 5, 28), lbl, fill=(255, 230, 120, 255))
+                first_gy = ((oy + step - 1) // step) * step
+                for gy in range(first_gy, oy + oh, step):
+                    ly = gy - oy
+                    gdraw.line([(0, ly), (ow, ly)], fill=(255, 255, 255, 58), width=1)
+                    lbl = str(gy)
+                    gdraw.rectangle([2, ly + 2, 8 + len(lbl) * 7, ly + 18], fill=(0, 0, 0, 195))
+                    gdraw.text((5, ly + 4), lbl, fill=(120, 235, 255, 255))
+                img = Image.alpha_composite(base_rgba, grid_layer).convert("RGB")
+
+                draw = ImageDraw.Draw(img)
+                draw.rectangle([0, 0, min(ow, 620), 24], fill=(10, 14, 24))
+                draw.text(
+                    (8, 5),
+                    f"{target_label[:38]} | PHYSICAL PIXEL RULER origin=({ox},{oy}) size={ow}x{oh}",
+                    fill=(255, 255, 255),
+                )
+                for el in list(ui_automation_manager.cached_elements.values())[:50]:
+                    bx1, by1, bx2, by2 = el.bbox
+                    lx1, ly1 = bx1 - ox, by1 - oy
+                    lx2, ly2 = bx2 - ox, by2 - oy
+                    if lx2 < 0 or ly2 < 0 or lx1 > ow or ly1 > oh:
+                        continue
+                    draw.rectangle([max(0, lx1), max(0, ly1), min(ow - 1, lx2), min(oh - 1, ly2)], outline=(0, 230, 160), width=2)
+                    tag = f"#{el.id}"
+                    tx, ty = max(0, lx1), max(0, ly1)
+                    draw.rectangle([tx, ty, tx + max(24, len(tag) * 8 + 6), ty + 16], fill=(0, 130, 95))
+                    draw.text((tx + 3, ty + 2), tag, fill=(255, 255, 255))
+                    annotated_count += 1
+                    if len(elements_legend) < 30:
+                        elements_legend.append(f"#{el.id} [{el.control_type}] \"{el.name[:48]}\" @({el.center[0]},{el.center[1]})")
+            except Exception:
+                pass
+
+        scale = 1.0
+        if img.width > int(max_width or 1280):
+            scale = float(max_width) / float(img.width)
+            new_h = max(1, int(round(img.height * scale)))
+            img = img.resize((int(max_width), new_h), Image.Resampling.LANCZOS)
+
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=78)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        return {
+            "ok": True,
+            "image_base64": b64,
+            "target": target_label,
+            "origin_x": ox,
+            "origin_y": oy,
+            "width": ow,
+            "height": oh,
+            "image_width": img.width,
+            "image_height": img.height,
+            "scale": round(scale, 4),
+            "annotated_elements": annotated_count,
+            "elements_legend": elements_legend,
+            "monitors": monitors_info,
+        }
 
     def get_active_window_and_elements(self) -> Tuple[List, Optional[dict]]:
         from core.capabilities import capabilities

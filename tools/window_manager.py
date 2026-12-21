@@ -9,6 +9,22 @@ class WindowManager:
     Native Windows management utility (EnumWindows, SetForegroundWindow, ShowWindow, Close).
     """
     @staticmethod
+    def _monitor_index_for_rect(left: int, top: int, width: int, height: int) -> int:
+        """Determine 1-based monitor index containing the center of a window rect."""
+        cx = left + width // 2
+        cy = top + height // 2
+        try:
+            import mss
+            with mss.mss() as sct:
+                for idx in range(1, len(sct.monitors)):
+                    m = sct.monitors[idx]
+                    if m["left"] <= cx < m["left"] + m["width"] and m["top"] <= cy < m["top"] + m["height"]:
+                        return idx
+        except Exception:
+            pass
+        return 1 if cx >= 0 else 2
+
+    @staticmethod
     def list_open_windows() -> List[Dict[str, Any]]:
         windows = []
         if sys.platform != "win32":
@@ -36,10 +52,12 @@ class WindowManager:
                         w = rect.right - rect.left
                         h = rect.bottom - rect.top
                         if w > 80 and h > 80:
+                            mon_idx = WindowManager._monitor_index_for_rect(int(rect.left), int(rect.top), int(w), int(h))
                             windows.append({
                                 "hwnd": int(hwnd),
                                 "title": title,
                                 "bbox": [int(rect.left), int(rect.top), int(w), int(h)],
+                                "monitor": mon_idx,
                                 "is_minimized": bool(user32.IsIconic(hwnd))
                             })
             return True
@@ -62,19 +80,46 @@ class WindowManager:
             return False
         import ctypes
         user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
 
         hwnd = query_or_hwnd if isinstance(query_or_hwnd, int) else WindowManager.find_window(str(query_or_hwnd))
         if not hwnd:
             return False
 
-        # If minimized, restore first
+        # If minimized, restore first; otherwise preserve maximized/normal state
         if user32.IsIconic(hwnd):
             user32.ShowWindow(hwnd, 9)  # SW_RESTORE
         else:
             user32.ShowWindow(hwnd, 5)  # SW_SHOW
 
-        user32.SetForegroundWindow(hwnd)
-        return True
+        try:
+            user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
+        except Exception:
+            pass
+
+        fg_hwnd = user32.GetForegroundWindow()
+        cur_tid = kernel32.GetCurrentThreadId()
+        fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
+        tgt_tid = user32.GetWindowThreadProcessId(hwnd, None)
+
+        attached_fg = False
+        attached_tgt = False
+        try:
+            if fg_tid and fg_tid != cur_tid:
+                attached_fg = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+            if tgt_tid and tgt_tid != cur_tid and tgt_tid != fg_tid:
+                attached_tgt = bool(user32.AttachThreadInput(cur_tid, tgt_tid, True))
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
+        finally:
+            if attached_tgt:
+                user32.AttachThreadInput(cur_tid, tgt_tid, False)
+            if attached_fg:
+                user32.AttachThreadInput(cur_tid, fg_tid, False)
+
+        return bool(user32.GetForegroundWindow() == hwnd or user32.IsWindowVisible(hwnd))
 
     @staticmethod
     def manage_window(query_or_hwnd: Any, command: str = "focus") -> Dict[str, Any]:

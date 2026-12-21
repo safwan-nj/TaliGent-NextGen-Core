@@ -4,7 +4,7 @@ import {
   FiPlus, FiMonitor, FiChevronDown, FiRotateCw, FiEye, 
   FiNavigation, FiCpu, FiSliders, FiInfo, FiShield, 
   FiVolume2, FiVolumeX, FiSend, FiX, FiCheckCircle, FiSquare,
-  FiStar, FiSearch, FiSettings
+  FiStar, FiSearch, FiSettings, FiZap
 } from 'react-icons/fi';
 import { useI18n } from '../../hooks/useI18n.js';
 import AddMenuPopup from './AddMenuPopup.jsx';
@@ -15,6 +15,7 @@ import SkillCreatorModal from './SkillCreatorModal.jsx';
 
 export default function SpotlightInputBar({
   onSendMessage,
+  onSteer,
   activeModel,
   activeProvider = 'LM Studio Local',
   onSelectModel,
@@ -240,9 +241,26 @@ export default function SpotlightInputBar({
     })();
   };
 
+  const handleSteerNow = () => {
+    const clean = inputText.trim();
+    if (!clean) return;
+    if (typeof onSteer === 'function') {
+      onSteer(clean);
+      setInputText('');
+      setAttachedFiles([]);
+      setAttachedScreen(null);
+    } else {
+      handleSend();
+    }
+  };
+
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
+      if (isBusy && inputText.trim() && attachedFiles.length === 0 && !attachedScreen && typeof onSteer === 'function') {
+        handleSteerNow();
+        return;
+      }
       handleSend();
     }
   };
@@ -676,7 +694,18 @@ export default function SpotlightInputBar({
               )}
             </button>
 
-            {/* Dynamic Send / Schedule / Stop Buttons */}
+            {/* Dynamic Send / Steer Now / Schedule / Stop Buttons */}
+            {isBusy && inputText.trim() && (
+              <button
+                key="steer-now-btn"
+                type="button"
+                onClick={handleSteerNow}
+                className="taligent-keep-light-text ml-1 w-9 h-9 rounded-full bg-amber-500 hover:bg-amber-400 text-white flex items-center justify-center shadow-[0_0_15px_rgba(245,158,11,0.7)] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+                title={t('steerNowTooltip') || 'Interrupt & Steer Now (Ctrl+Enter)'}
+              >
+                <FiZap size={15} />
+              </button>
+            )}
             {isBusy && (inputText.trim() || attachedFiles.length > 0 || attachedScreen) && (
               <button
                 key="schedule-send-btn"

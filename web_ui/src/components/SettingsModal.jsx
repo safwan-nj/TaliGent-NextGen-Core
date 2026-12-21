@@ -157,6 +157,14 @@ export default function SettingsModal({
   const [providerProfiles, setProviderProfiles] = useState({});
   const [addedFeedback, setAddedFeedback] = useState(false);
 
+  // Named / Multiple Custom Provider State
+  const [isCustomProvider, setIsCustomProvider] = useState(false);
+  const [customProviderName, setCustomProviderName] = useState('');
+  const [editingCustomKey, setEditingCustomKey] = useState('');
+  const [customNameError, setCustomNameError] = useState('');
+
+  const isPresetProvider = (name) => Boolean(name && name !== 'Custom Provider' && APP_CONFIG.PROVIDER_PRESETS?.[name]);
+
   // UI States
   const [activeTab, setActiveTab] = useState('providers'); // 'providers' | 'whatsapp' | 'system'
   const [isSaving, setIsSaving] = useState(false);
@@ -201,6 +209,12 @@ export default function SettingsModal({
 
       setProviderProfiles(savedProfiles);
 
+      const initialIsCustom = !isPresetProvider(initialProvider);
+      setIsCustomProvider(initialIsCustom);
+      setCustomProviderName(initialIsCustom && initialProvider !== 'Custom Provider' ? initialProvider : '');
+      setEditingCustomKey(initialIsCustom && savedProfiles[initialProvider] ? initialProvider : '');
+      setCustomNameError('');
+
       setFormData({
         provider: initialProvider,
         baseUrl: profile.baseUrl || parsed.baseUrl || preset?.baseUrl || 'http://127.0.0.1:1234/v1',
@@ -219,27 +233,79 @@ export default function SettingsModal({
     }
   }, [isOpen, providersConfig, settings]);
 
+  // Start a brand-new named custom provider without touching any existing saved provider
+  const startNewCustomProvider = () => {
+    // Persist outgoing named provider edits safely first
+    const outgoingKey = isCustomProvider
+      ? (editingCustomKey || customProviderName.trim())
+      : formData.provider;
+    if (outgoingKey && outgoingKey !== 'Custom Provider') {
+      setProviderProfiles(prev => {
+        const updated = {
+          ...prev,
+          [outgoingKey]: {
+            ...(prev[outgoingKey] || {}),
+            baseUrl: formData.baseUrl,
+            apiKey: formData.apiKey,
+            modelName: formData.modelName,
+            fetchedModels
+          }
+        };
+        try { localStorage.setItem('taligent_provider_profiles', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
+    }
+    setIsCustomProvider(true);
+    setEditingCustomKey('');
+    setCustomProviderName('');
+    setCustomNameError('');
+    setConnectionStatus(null);
+    setFetchedModels([]);
+    setFormData(prev => ({
+      ...prev,
+      provider: 'Custom Provider',
+      baseUrl: 'http://localhost:8000/v1',
+      apiKey: '',
+      modelName: ''
+    }));
+  };
+
   // Switch between providers in the form (or click a saved provider card)
-  const selectProviderInForm = (targetProvider) => {
+  const selectProviderInForm = (targetProvider, fromDropdown = false) => {
+    if (fromDropdown && targetProvider === 'Custom Provider') {
+      startNewCustomProvider();
+      return;
+    }
+
     const preset = APP_CONFIG.PROVIDER_PRESETS?.[targetProvider];
+    const outgoingKey = isCustomProvider
+      ? (editingCustomKey || customProviderName.trim())
+      : formData.provider;
+
     setProviderProfiles(prevProfiles => {
-      // Save current edits of the outgoing provider first
-      const updatedProfiles = {
-        ...prevProfiles,
-        [formData.provider]: {
-          ...(prevProfiles[formData.provider] || {}),
+      const updatedProfiles = { ...prevProfiles };
+      // Save current edits of the outgoing provider only if it has a valid distinct key
+      if (outgoingKey && outgoingKey !== 'Custom Provider') {
+        updatedProfiles[outgoingKey] = {
+          ...(prevProfiles[outgoingKey] || {}),
           baseUrl: formData.baseUrl,
           apiKey: formData.apiKey,
           modelName: formData.modelName,
           fetchedModels: fetchedModels
-        }
-      };
-      try {
-        localStorage.setItem('taligent_provider_profiles', JSON.stringify(updatedProfiles));
-      } catch {}
+        };
+        try {
+          localStorage.setItem('taligent_provider_profiles', JSON.stringify(updatedProfiles));
+        } catch {}
+      }
 
       const incoming = updatedProfiles[targetProvider] || {};
       const nextModels = Array.isArray(incoming.fetchedModels) ? incoming.fetchedModels : [];
+      const targetIsCustom = !isPresetProvider(targetProvider);
+
+      setIsCustomProvider(targetIsCustom);
+      setCustomProviderName(targetIsCustom && targetProvider !== 'Custom Provider' ? targetProvider : '');
+      setEditingCustomKey(targetIsCustom && updatedProfiles[targetProvider] ? targetProvider : '');
+      setCustomNameError('');
       setFetchedModels(nextModels);
       setConnectionStatus(null);
 
@@ -257,24 +323,52 @@ export default function SettingsModal({
 
   const handleChange = (key, value) => {
     if (key === 'provider') {
-      selectProviderInForm(value);
+      selectProviderInForm(value, true);
       return;
     }
     setFormData(prev => ({ ...prev, [key]: value }));
   };
 
+  // Resolve active provider key cleanly (validates distinct name for custom providers)
+  const resolveTargetProviderKey = (requireName = true) => {
+    if (!isCustomProvider) return formData.provider;
+    const trimmed = customProviderName.trim();
+    if (!trimmed) {
+      if (requireName) {
+        setCustomNameError(t('customProviderNameRequired'));
+        return null;
+      }
+      return editingCustomKey || 'Custom Provider';
+    }
+    if (requireName && isPresetProvider(trimmed)) {
+      setCustomNameError(t('customProviderNameRequired'));
+      return null;
+    }
+    setCustomNameError('');
+    return trimmed;
+  };
+
   // Add / Update current provider into the multi-provider list without closing the modal
   const handleAddOrUpdateProviderInList = () => {
-    const updated = {
-      ...providerProfiles,
-      [formData.provider]: {
-        baseUrl: formData.baseUrl,
-        apiKey: formData.apiKey,
-        modelName: formData.modelName || (fetchedModels[0] || ''),
-        fetchedModels: fetchedModels.length > 0 ? fetchedModels : (formData.modelName ? [formData.modelName] : [])
-      }
+    const targetKey = resolveTargetProviderKey(true);
+    if (!targetKey) return;
+
+    const updated = { ...providerProfiles };
+    if (isCustomProvider && editingCustomKey && editingCustomKey !== targetKey) {
+      delete updated[editingCustomKey];
+    }
+    updated[targetKey] = {
+      isCustom: isCustomProvider || undefined,
+      baseUrl: formData.baseUrl,
+      apiKey: formData.apiKey,
+      modelName: formData.modelName || (fetchedModels[0] || ''),
+      fetchedModels: fetchedModels.length > 0 ? fetchedModels : (formData.modelName ? [formData.modelName] : [])
     };
     setProviderProfiles(updated);
+    if (isCustomProvider) {
+      setEditingCustomKey(targetKey);
+      setFormData(prev => ({ ...prev, provider: targetKey }));
+    }
     try {
       localStorage.setItem('taligent_provider_profiles', JSON.stringify(updated));
     } catch {}
@@ -282,8 +376,12 @@ export default function SettingsModal({
     // Also notify parent so modelsList in chat input bar updates immediately
     const payload = {
       ...formData,
-      fetchedModels: updated[formData.provider].fetchedModels
+      provider: targetKey,
+      fetchedModels: updated[targetKey].fetchedModels
     };
+    try {
+      localStorage.setItem('taligent_system_settings', JSON.stringify(payload));
+    } catch {}
     if (typeof onSaveSettings === 'function') {
       onSaveSettings(payload);
     } else if (typeof onSave === 'function') {
@@ -303,6 +401,31 @@ export default function SettingsModal({
       try {
         localStorage.setItem('taligent_provider_profiles', JSON.stringify(next));
       } catch {}
+      const remainingKeys = Object.keys(next);
+      const isActiveDeleted = (formData.provider === provName) || (isCustomProvider && editingCustomKey === provName);
+      if (isActiveDeleted && remainingKeys.length > 0) {
+        const nextKey = remainingKeys[0];
+        const inc = next[nextKey] || {};
+        const nextIsCustom = !isPresetProvider(nextKey);
+        setIsCustomProvider(nextIsCustom);
+        setCustomProviderName(nextIsCustom && nextKey !== 'Custom Provider' ? nextKey : '');
+        setEditingCustomKey(nextIsCustom ? nextKey : '');
+        setFetchedModels(Array.isArray(inc.fetchedModels) ? inc.fetchedModels : []);
+        const nextPayload = {
+          ...formData,
+          provider: nextKey,
+          baseUrl: inc.baseUrl || APP_CONFIG.PROVIDER_PRESETS?.[nextKey]?.baseUrl || 'http://127.0.0.1:1234/v1',
+          apiKey: inc.apiKey ?? '',
+          modelName: inc.modelName || '',
+          fetchedModels: Array.isArray(inc.fetchedModels) ? inc.fetchedModels : []
+        };
+        setFormData(nextPayload);
+        try { localStorage.setItem('taligent_system_settings', JSON.stringify(nextPayload)); } catch {}
+        if (typeof onSaveSettings === 'function') onSaveSettings(nextPayload);
+      } else if (typeof onSaveSettings === 'function') {
+        const currentKey = resolveTargetProviderKey(false) || formData.provider;
+        onSaveSettings({ ...formData, provider: currentKey, fetchedModels });
+      }
       return next;
     });
   };
@@ -311,11 +434,12 @@ export default function SettingsModal({
   const handleTestConnectionClick = async () => {
     setIsTestingConnection(true);
     setConnectionStatus(null);
+    const testProviderKey = resolveTargetProviderKey(false) || formData.provider;
     try {
       let res = null;
       if (typeof onTestConnection === 'function') {
         res = await onTestConnection({
-          provider: formData.provider,
+          provider: testProviderKey,
           baseUrl: formData.baseUrl,
           apiKey: formData.apiKey
         });
@@ -352,22 +476,33 @@ export default function SettingsModal({
           setFormData(prev => ({ ...prev, modelName: chosenModel }));
         }
 
-        // Automatically add/update this provider in providerProfiles so it is immediately part of the multi-provider list!
-        setProviderProfiles(prev => {
-          const updated = {
-            ...prev,
-            [formData.provider]: {
-              baseUrl: formData.baseUrl,
-              apiKey: formData.apiKey,
-              modelName: chosenModel,
-              fetchedModels: models
+        // Automatically add/update this provider only if it has a valid distinct key
+        if (!isCustomProvider || customProviderName.trim()) {
+          const saveKey = resolveTargetProviderKey(false);
+          if (saveKey) {
+            setProviderProfiles(prev => {
+              const updated = { ...prev };
+              if (isCustomProvider && editingCustomKey && editingCustomKey !== saveKey) {
+                delete updated[editingCustomKey];
+              }
+              updated[saveKey] = {
+                isCustom: isCustomProvider || undefined,
+                baseUrl: formData.baseUrl,
+                apiKey: formData.apiKey,
+                modelName: chosenModel,
+                fetchedModels: models
+              };
+              try {
+                localStorage.setItem('taligent_provider_profiles', JSON.stringify(updated));
+              } catch {}
+              return updated;
+            });
+            if (isCustomProvider) {
+              setEditingCustomKey(saveKey);
+              setFormData(prev => ({ ...prev, provider: saveKey }));
             }
-          };
-          try {
-            localStorage.setItem('taligent_provider_profiles', JSON.stringify(updated));
-          } catch {}
-          return updated;
-        });
+          }
+        }
       } else {
         setConnectionStatus({
           ok: false,
@@ -385,26 +520,36 @@ export default function SettingsModal({
   };
 
   const handleSave = () => {
+    const targetKey = resolveTargetProviderKey(true);
+    if (!targetKey) return;
+
     setIsSaving(true);
     
     const payloadToSave = {
       ...formData,
+      provider: targetKey,
       fetchedModels
     };
 
     // 1. Save to LocalStorage (including per-provider profile)
     try {
       localStorage.setItem('taligent_system_settings', JSON.stringify(payloadToSave));
-      const updatedProfiles = {
-        ...providerProfiles,
-        [formData.provider]: {
-          baseUrl: formData.baseUrl,
-          apiKey: formData.apiKey,
-          modelName: formData.modelName,
-          fetchedModels: fetchedModels.length > 0 ? fetchedModels : (formData.modelName ? [formData.modelName] : [])
-        }
+      const updatedProfiles = { ...providerProfiles };
+      if (isCustomProvider && editingCustomKey && editingCustomKey !== targetKey) {
+        delete updatedProfiles[editingCustomKey];
+      }
+      updatedProfiles[targetKey] = {
+        isCustom: isCustomProvider || undefined,
+        baseUrl: formData.baseUrl,
+        apiKey: formData.apiKey,
+        modelName: formData.modelName,
+        fetchedModels: fetchedModels.length > 0 ? fetchedModels : (formData.modelName ? [formData.modelName] : [])
       };
       setProviderProfiles(updatedProfiles);
+      if (isCustomProvider) {
+        setEditingCustomKey(targetKey);
+        setFormData(prev => ({ ...prev, provider: targetKey }));
+      }
       localStorage.setItem('taligent_provider_profiles', JSON.stringify(updatedProfiles));
     } catch (e) {
       console.error(e);
@@ -446,7 +591,7 @@ export default function SettingsModal({
   const providerPresets = APP_CONFIG.PROVIDER_PRESETS || {};
   const providerOptions = Object.keys(providerPresets).map(key => ({
     value: key,
-    label: providerPresets[key].label || key
+    label: key === 'Custom Provider' ? t('customProviderPresetOption') : (providerPresets[key].label || key)
   }));
 
   const fetchedModelOptions = fetchedModels.map(m => ({
@@ -591,19 +736,30 @@ export default function SettingsModal({
             {/* Active / Configured Multi-Providers Cards Bar */}
             {configuredProvidersList.length > 0 && (
               <div className="mb-5 p-3 rounded-2xl bg-slate-900/70 border border-white/10 space-y-2">
-                <div className="text-[11px] font-semibold text-slate-300 flex items-center justify-between">
+                <div className="text-[11px] font-semibold text-slate-300 flex items-center justify-between gap-2 flex-wrap">
                   <span>
                     {t('configuredProvidersHint')}
                   </span>
+                  <button
+                    type="button"
+                    onClick={startNewCustomProvider}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold transition-all cursor-pointer"
+                  >
+                    <FiPlus className="w-3.5 h-3.5" />
+                    <span>{t('addNewCustomProvider')}</span>
+                  </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {configuredProvidersList.map(([provName, prof]) => {
-                    const isEditingThis = formData.provider === provName;
+                    const isEditingThis = isCustomProvider
+                      ? (editingCustomKey === provName)
+                      : (formData.provider === provName);
+                    const isCustomEntry = !isPresetProvider(provName) || Boolean(prof?.isCustom);
                     const modelsCount = Array.isArray(prof.fetchedModels) ? prof.fetchedModels.length : (prof.modelName ? 1 : 0);
                     return (
                       <div
                         key={provName}
-                        onClick={() => selectProviderInForm(provName)}
+                        onClick={() => selectProviderInForm(provName, false)}
                         style={isEditingThis ? {
                           borderColor: 'var(--color-brand)',
                           backgroundColor: 'var(--color-brand-bg-dark)',
@@ -617,6 +773,11 @@ export default function SettingsModal({
                       >
                         <span className={`w-2 h-2 rounded-full ${modelsCount > 0 ? 'bg-emerald-400' : 'bg-amber-400'}`} />
                         <span>{provName}</span>
+                        {isCustomEntry && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/30 text-[10px] text-cyan-200">
+                            {t('customProviderBadge')}
+                          </span>
+                        )}
                         <span className="px-1.5 py-0.5 rounded-md bg-black/40 text-[10px] font-mono text-slate-300">
                           {modelsCount} {t('modelsCountLabel')}
                         </span>
@@ -641,10 +802,32 @@ export default function SettingsModal({
             <div className="p-4 rounded-2xl bg-slate-900/50 border border-white/10 space-y-4">
               <SolidDropdown 
                 label={t('selectProviderLabel')} 
-                value={formData.provider}
+                value={isCustomProvider ? 'Custom Provider' : formData.provider}
                 options={providerOptions}
                 onChange={(val) => handleChange('provider', val)}
               />
+
+              {isCustomProvider && (
+                <div>
+                  <label className="block text-xs font-medium text-cyan-300 uppercase tracking-wider mb-1.5">
+                    {t('customProviderNameLabel')} *
+                  </label>
+                  <input
+                    type="text"
+                    value={customProviderName}
+                    onChange={(e) => {
+                      setCustomProviderName(e.target.value);
+                      if (customNameError) setCustomNameError('');
+                    }}
+                    placeholder={t('customProviderNamePlaceholder')}
+                    style={{ borderColor: customNameError ? '#f87171' : 'var(--color-brand-border)' }}
+                    className="w-full bg-black/40 border rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-cyan-400 transition-colors placeholder:text-slate-500"
+                  />
+                  {customNameError && (
+                    <p className="mt-1 text-xs text-red-400">{customNameError}</p>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-slate-400 uppercase tracking-wider mb-1.5">{t('baseUrl')}</label>

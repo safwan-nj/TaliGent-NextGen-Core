@@ -650,6 +650,7 @@ function SpotlightApp() {
             watcherStatus={watcherStatus}
             compactState={compactState}
             onStopExecution={cancelExecution}
+            onSteer={steerGoal}
             thoughts={typeof activeThought === 'string' ? activeThought : (activeThought?.content || '')}
             contextUsage={{ 
               used: (messages && messages.length > 0) ? (contextStats.currentTokens || 0) : 0, 

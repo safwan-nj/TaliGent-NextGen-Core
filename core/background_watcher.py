@@ -27,6 +27,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -109,6 +110,113 @@ def _upload_image(base_url: str, img_path: Path) -> str:
     with urllib.request.urlopen(req, timeout=25.0) as r:
         res = json.loads(r.read().decode("utf-8", errors="replace"))
         return str(res.get("name") or img_path.name)
+
+
+def _upload_audio(base_url: str, audio_path: Path) -> str:
+    """Upload a local audio file to ComfyUI's input directory (via /upload/image endpoint supported by ComfyUI)."""
+    boundary = f"----TaliGentAudio{uuid.uuid4().hex}"
+    ctype = mimetypes.guess_type(audio_path.name)[0] or "audio/wav"
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="image"; filename="{audio_path.name}"\r\n'
+        f"Content-Type: {ctype}\r\n\r\n"
+    ).encode("utf-8") + audio_path.read_bytes() + f"\r\n--{boundary}--\r\n".encode("utf-8")
+    req = urllib.request.Request(
+        f"{base_url}/upload/image",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}", "User-Agent": "TaliGent/1.0"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30.0) as r:
+        res = json.loads(r.read().decode("utf-8", errors="replace"))
+        return str(res.get("name") or audio_path.name)
+
+
+def _resolve_audio_file(raw_val: str, ws_dir: Optional[Path], out_dir: Path) -> Optional[Path]:
+    """Resolve an audio file path across workspace, outputs, extra_roots, or absolute path."""
+    from core.capabilities import capabilities
+    val = str(raw_val or "").strip()
+    if not val:
+        return None
+    p = Path(val)
+    if p.exists() and p.is_file():
+        return p
+    dirs: List[Path] = [out_dir]
+    if ws_dir and ws_dir.exists():
+        dirs.extend([ws_dir, ws_dir / "outputs", ws_dir / "audio", ws_dir / "assets", ws_dir / "voice", ws_dir / "input"])
+    for er in (getattr(capabilities, "extra_roots_display", None) or getattr(capabilities, "extra_roots", None) or []):
+        try:
+            ep = Path(er)
+            if ep.exists() and ep.is_dir():
+                dirs.extend([ep, ep / "outputs", ep / "audio", ep / "input"])
+        except Exception:
+            pass
+    for sd in dirs:
+        for cand in (sd / val, sd / p.name):
+            if cand.exists() and cand.is_file():
+                return cand
+    return None
+
+
+def _has_minimax_nodes(base_url: str) -> bool:
+    """Check whether ComfyUI actually has MiniMaxH3 video nodes installed before using built-in template."""
+    try:
+        obj = _http_json(f"{base_url}/object_info/MiniMaxH3ReferenceToVideo", None, 4.0)
+        if isinstance(obj, dict) and "MiniMaxH3ReferenceToVideo" in obj:
+            return True
+        obj2 = _http_json(f"{base_url}/object_info/MiniMaxH3TextToVideo", None, 4.0)
+        return isinstance(obj2, dict) and "MiniMaxH3TextToVideo" in obj2
+    except Exception:
+        return False
+
+
+def _pick_workspace_workflow(
+    ws_dir: Optional[Path],
+    base_url: str,
+    mode: str,
+    engine_hint: str = "",
+) -> Tuple[Optional[Path], List[Dict[str, Any]], bool]:
+    """
+    Find a valid matching workflow in workspace (preferring explicit engine_hint like 'ltx'/'wan'/'hunyuan').
+    Returns (selected_path, valid_candidates, unambiguous_hint_match).
+    """
+    m_low = str(mode or "").strip().lower()
+    want_type = "video" if m_low in ("t2v", "i2v", "r2v", "txt2vid", "img2vid", "image2video", "video") else "image"
+    eng = str(engine_hint or "").strip().lower()
+    caps = discover_comfyui_capabilities(base_url, ws_dir)
+    all_wfs = caps.get("workspace_workflows") or []
+    valid_same_mod = [
+        w for w in all_wfs
+        if w.get("valid") is not False and w.get("output_type") == want_type and w.get("path")
+    ]
+    if eng:
+        matched = []
+        for w in valid_same_mod:
+            hay = " ".join([
+                str(w.get("filename") or ""),
+                " ".join(str(x) for x in (w.get("models") or [])),
+                str(w.get("modality_summary") or ""),
+            ]).lower()
+            if eng in hay:
+                matched.append(w)
+        if matched:
+            return Path(matched[0]["path"]), valid_same_mod, True
+        return None, valid_same_mod, False
+
+    if want_type == "video" and valid_same_mod:
+        non_mm = [w for w in valid_same_mod if "minimax" not in str(w.get("filename") or "").lower()]
+        # Prefer explicit I2V vs T2V match when available
+        if m_low in ("i2v", "r2v", "img2vid", "image2video"):
+            i2v_list = [w for w in non_mm if "i2v" in str(w.get("modality_summary") or "").lower() or "i2v" in str(w.get("filename") or "").lower()]
+            if i2v_list:
+                return Path(i2v_list[0]["path"]), valid_same_mod, False
+        elif m_low in ("t2v", "txt2vid"):
+            t2v_list = [w for w in non_mm if "t2v" in str(w.get("modality_summary") or "").lower() or "t2v" in str(w.get("filename") or "").lower()]
+            if t2v_list:
+                return Path(t2v_list[0]["path"]), valid_same_mod, False
+        if non_mm:
+            return Path(non_mm[0]["path"]), valid_same_mod, False
+    return None, valid_same_mod, False
 
 
 def _resolve_image_file(raw_val: str, ws_dir: Optional[Path], out_dir: Path) -> Optional[Path]:
@@ -438,6 +546,7 @@ def inspect_comfy_workflow(wf: Dict[str, Any]) -> Dict[str, Any]:
     negative_prompt_nodes: List[Dict[str, Any]] = []
     image_nodes: List[Dict[str, Any]] = []
     audio_input_nodes: List[Dict[str, Any]] = []
+    video_input_nodes: List[Dict[str, Any]] = []
     dimension_nodes: List[Dict[str, Any]] = []
     duration_nodes: List[Dict[str, Any]] = []
     seed_nodes: List[Dict[str, Any]] = []
@@ -498,6 +607,12 @@ def inspect_comfy_workflow(wf: Dict[str, Any]) -> Dict[str, Any]:
             aud_key = next((ak for ak in ("audio", "audio_file", "file") if isinstance(inputs.get(ak), str)), None)
             if aud_key:
                 audio_input_nodes.append({"id": nid_s, "class_type": ct, "title": title, "key": aud_key, "current": str(inputs[aud_key])})
+
+        # 2c. Video input nodes (for lip-sync / video-to-video workflows such as LatentSync / MuseTalk / Wav2Lip)
+        if ct in ("VHS_LoadVideo", "LoadVideo", "VHS_LoadVideoPath") or "loadvideo" in ct_low:
+            vid_key = next((vk for vk in ("video", "file", "video_path") if isinstance(inputs.get(vk), str)), None)
+            if vid_key:
+                video_input_nodes.append({"id": nid_s, "class_type": ct, "title": title, "key": vid_key, "current": str(inputs[vid_key])})
 
         # 3. Dimension / Aspect ratio nodes
         has_wh = (
@@ -616,6 +731,7 @@ def inspect_comfy_workflow(wf: Dict[str, Any]) -> Dict[str, Any]:
         "negative_prompt_nodes": negative_prompt_nodes,
         "image_nodes": image_nodes,
         "audio_input_nodes": audio_input_nodes,
+        "video_input_nodes": video_input_nodes,
         "dimension_nodes": dimension_nodes,
         "duration_nodes": duration_nodes,
         "seed_nodes": seed_nodes,
@@ -939,6 +1055,8 @@ async def patch_custom_workflow(
     prompt: str = "",
     negative_prompt: str = "",
     image_paths: Optional[List[str]] = None,
+    audio_path: str = "",
+    video_path: str = "",
     width: Optional[int] = None,
     height: Optional[int] = None,
     aspect_ratio: str = "",
@@ -1023,10 +1141,32 @@ async def patch_custom_workflow(
                 elif mode_low == "t2v" or need_t2v_fallback:
                     ins["value"] = True
 
+    # 3c. Upload & patch external audio_path into audio input nodes (for lip-sync / audio-driven workflows)
+    if str(audio_path or "").strip() and info.get("audio_input_nodes"):
+        af = _resolve_audio_file(audio_path, ws_dir, out_dir)
+        if not af:
+            raise FileNotFoundError(f"Audio file not found for custom workflow: '{audio_path}'")
+        uploaded_aud = await asyncio.to_thread(_upload_audio, base_url, af)
+        anode = info["audio_input_nodes"][0]
+        patched[anode["id"]]["inputs"][anode["key"]] = uploaded_aud
+
+    # 3d. Upload & patch external video_path into video input nodes (for video-to-video lip-sync)
+    if str(video_path or "").strip() and info.get("video_input_nodes"):
+        vf = _resolve_audio_file(video_path, ws_dir, out_dir)
+        if not vf:
+            raise FileNotFoundError(f"Video file not found for custom workflow: '{video_path}'")
+        uploaded_vid = await asyncio.to_thread(_upload_audio, base_url, vf)
+        vnode = info["video_input_nodes"][0]
+        patched[vnode["id"]]["inputs"][vnode["key"]] = uploaded_vid
+
     # 4. Patch dimensions / aspect ratio if explicitly requested
+    is_ltx_wf = any("ltx" in str(n.get("class_type") or "").lower() for n in patched.values() if isinstance(n, dict))
     ar_clean = str(aspect_ratio or "").split()[0].strip() if aspect_ratio else ""
     ar_dims = {"1:1": (1024, 1024), "16:9": (1344, 768), "9:16": (768, 1344), "4:3": (1152, 896), "3:4": (896, 1152)}
     target_w, target_h = (int(width), int(height)) if (width and height) else ar_dims.get(ar_clean, (None, None))
+    if is_ltx_wf and target_w and target_h:
+        target_w = max(256, int(round(target_w / 32.0)) * 32)
+        target_h = max(256, int(round(target_h / 32.0)) * 32)
     if (target_w and target_h) or ar_clean:
         for dnode in info["dimension_nodes"]:
             d_in = patched[dnode["id"]]["inputs"]
@@ -1158,6 +1298,13 @@ def _extract_media_items(entry: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any
     return found
 
 
+def _safe_interrupt_post(url: str) -> None:
+    try:
+        _http_json(url, {}, 3.0)
+    except Exception:
+        pass
+
+
 def _format_elapsed(seconds: float, lang: str = "en") -> str:
     mins = int(seconds // 60)
     secs = int(seconds % 60)
@@ -1271,9 +1418,12 @@ class ComfyUIWatcherSubagent:
                             mx = mdata.get("max")
                             is_ours = (mpid == self.prompt_id) or (mpid is None and (active_prompt_id is None or active_prompt_id == self.prompt_id))
                             if is_ours and isinstance(val, (int, float)) and isinstance(mx, (int, float)) and mx > 0:
+                                from core.capabilities import capabilities as _caps_ws
+                                from core.strings import t_msg as _t_ws
+                                ws_lang = getattr(_caps_ws, "ui_language", "en") or "en"
                                 pct = max(0, min(100, int(round((val / mx) * 100))))
                                 self.progress_pct = pct
-                                self.step_info = f"الخطوة {int(val)}/{int(mx)} ({pct}%)"
+                                self.step_info = _t_ws("watcher_step_label", ws_lang, val=int(val), mx=int(mx), pct=pct)
                                 now = time.monotonic()
                                 if pct != last_pct_sent and (now - last_step_emit_ts >= 3.0 or pct in (0, 50, 100)):
                                     last_pct_sent = pct
@@ -1281,7 +1431,12 @@ class ComfyUIWatcherSubagent:
                                     elapsed = now - self.start_ts
                                     await self._emit(
                                         active=True,
-                                        status_text=f"⚙️ قيد التنفيذ في ComfyUI ({_format_elapsed(elapsed)}) — {self.step_info}",
+                                        status_text=_t_ws(
+                                            "watcher_comfy_running",
+                                            ws_lang,
+                                            elapsed=_format_elapsed(elapsed, ws_lang),
+                                            step=self.step_info,
+                                        ),
                                         progress_pct=pct,
                                         step_info=self.step_info,
                                         elapsed_sec=int(elapsed),
@@ -1349,12 +1504,25 @@ class ComfyUIWatcherSubagent:
         def _lang() -> str:
             return getattr(capabilities, "ui_language", "en") or "en"
 
+        async def _sleep_or_event(ev: asyncio.Event, max_sec: float = 2.5) -> bool:
+            """Responsive wait: wakes within 0.25s on done_event, cancel, or live steering."""
+            deadline = time.monotonic() + max_sec
+            while time.monotonic() < deadline:
+                if ev.is_set():
+                    return True
+                if getattr(_cb, "comfy_cancel_requested", False) or getattr(_cb, "comfy_steer_requested", False):
+                    return False
+                rem = min(0.25, max(0.05, deadline - time.monotonic()))
+                await asyncio.sleep(rem)
+            return ev.is_set()
+
         done_event = asyncio.Event()
         ws_task = asyncio.create_task(self._ws_listener(done_event))
         last_notify_ts = self.start_ts
         initial_notified = False
         missing_since: Optional[float] = None
         conn_errs = 0
+        _cb.comfy_watcher_active = True
 
         await self._emit(
             active=True,
@@ -1367,13 +1535,32 @@ class ComfyUIWatcherSubagent:
         try:
             while True:
                 if getattr(_cb, "comfy_cancel_requested", False):
-                    try:
-                        await asyncio.to_thread(_http_json, f"{self.base_url}/interrupt", {}, 5.0)
-                    except Exception:
-                        pass
+                    threading.Thread(
+                        target=lambda u=f"{self.base_url}/interrupt": _safe_interrupt_post(u),
+                        daemon=True,
+                    ).start()
                     stop_msg = t_msg("watcher_stopped_user", _lang())
                     await self._emit(False, stop_msg)
-                    return {"ok": False, "error": stop_msg}
+                    return {"ok": False, "cancelled": True, "error": stop_msg}
+
+                if getattr(_cb, "comfy_steer_requested", False):
+                    steer_txt = str(getattr(_cb, "comfy_steer_message", "") or "").strip()
+                    _cb.comfy_steer_requested = False
+                    threading.Thread(
+                        target=lambda u=f"{self.base_url}/interrupt": _safe_interrupt_post(u),
+                        daemon=True,
+                    ).start()
+                    steer_status = t_msg("watcher_steered_user", _lang())
+                    await self._emit(False, steer_status)
+                    return {
+                        "ok": False,
+                        "steered": True,
+                        "error": (
+                            f"[LIVE USER STEERING INTERRUPT]: ComfyUI generation (prompt_id={self.prompt_id}) was immediately interrupted "
+                            f"because the user redirected the task: \"{steer_txt}\". "
+                            f"Abandon the previous generation parameters and obey the user's new directive immediately."
+                        ),
+                    }
 
                 if timeout_sec and int(timeout_sec) > 0 and (time.monotonic() - self.start_ts) > int(timeout_sec):
                     try:
@@ -1398,7 +1585,7 @@ class ComfyUIWatcherSubagent:
                     if conn_errs >= 15:
                         await self._emit(False, t_msg("watcher_conn_lost", _lang(), err=exc))
                         return {"ok": False, "error": f"Lost connection to ComfyUI at {self.base_url}: {exc}"}
-                    await asyncio.sleep(2.5)
+                    await _sleep_or_event(done_event, max_sec=2.5)
                     continue
 
                 if self.prompt_id in hist:
@@ -1503,13 +1690,11 @@ class ComfyUIWatcherSubagent:
                         elapsed_sec=int(elapsed),
                     )
 
-                try:
-                    await asyncio.wait_for(done_event.wait(), timeout=3.5)
+                if await _sleep_or_event(done_event, max_sec=2.5):
                     # Small settle delay for ComfyUI to flush /history entry right after WS signal
                     await asyncio.sleep(0.4)
-                except asyncio.TimeoutError:
-                    pass
         finally:
+            _cb.comfy_watcher_active = False
             done_event.set()
             if not ws_task.done():
                 ws_task.cancel()
@@ -1525,6 +1710,9 @@ async def run_comfyui_studio_watched(
     image_path: str = "",
     image_path_2: str = "",
     image_path_3: str = "",
+    audio_path: str = "",
+    video_path: str = "",
+    engine: str = "",
     duration_sec: Optional[float] = None,
     aspect_ratio: str = "",
     width: Optional[int] = None,
@@ -1576,6 +1764,50 @@ async def run_comfyui_studio_watched(
                 kwargs[ok_k] = ok_v
 
     wf_arg = str(workflow_path or kwargs.get("workflow") or kwargs.get("workflow_file") or "").strip()
+    engine_hint = str(engine or kwargs.get("model_family") or "").strip().lower()
+    aud_arg = str(audio_path or kwargs.get("audio") or "").strip()
+
+    # If user requested an explicit engine (e.g. 'ltx', 'wan', 'hunyuan') or workspace has a matching non-MiniMax workflow,
+    # NEVER silently fall back to the built-in MiniMax H3 template!
+    if not wf_arg:
+        req_m_chk = str(mode or kwargs.get("action") or "").strip().lower()
+        is_video_req = req_m_chk in ("t2v", "i2v", "r2v", "txt2vid", "img2vid", "image2video", "video")
+        if is_video_req or engine_hint:
+            if engine_hint and engine_hint != "minimax":
+                picked_wf, valid_wfs, _matched = await asyncio.to_thread(
+                    _pick_workspace_workflow, ws_dir, base_url, req_m_chk or "t2v", engine_hint
+                )
+                if picked_wf:
+                    wf_arg = str(picked_wf)
+                else:
+                    avail = ", ".join(w.get("filename", "") for w in valid_wfs) or "(none found)"
+                    return {
+                        "ok": False,
+                        "error": (
+                            f"Requested engine '{engine_hint}' has no matching valid ComfyUI workflow in workspace. "
+                            f"Available valid workflows: {avail}. "
+                            f"Refusing to silently fall back to MiniMax! Provide an explicit `workflow_path` "
+                            f"(or use `ltx_desktop_tool` if targeting LTXDesktop), or ask the user before switching engines."
+                        ),
+                    }
+            elif is_video_req and not engine_hint:
+                picked_wf, valid_wfs, _ = await asyncio.to_thread(
+                    _pick_workspace_workflow, ws_dir, base_url, req_m_chk, ""
+                )
+                if picked_wf:
+                    wf_arg = str(picked_wf)
+                else:
+                    has_mm = await asyncio.to_thread(_has_minimax_nodes, base_url)
+                    if not has_mm:
+                        avail = ", ".join(w.get("filename", "") for w in valid_wfs) or "(none found)"
+                        return {
+                            "ok": False,
+                            "error": (
+                                f"No valid video workflow matched in workspace and ComfyUI does not expose MiniMaxH3 nodes. "
+                                f"Available valid video workflows: {avail}. "
+                                f"Pass an explicit `workflow_path` or check installed workflows with `comfyui(action='capabilities')`."
+                            ),
+                        }
 
     if not str(image_path or "").strip():
         image_path = str(
@@ -1661,8 +1893,8 @@ async def run_comfyui_studio_watched(
                     "error": (
                         f"FATAL WORKFLOW ERROR in '{wf_file.name}': {val['summary']}. "
                         f"DO NOT retry '{wf_file.name}' and DO NOT call `create_skill` to patch it! "
-                        f"Instead, call `comfyui_studio_run(mode=..., prompt=..., image_path=...)` WITHOUT `workflow_path` "
-                        f"to use the built-in working ComfyUI pipeline, or choose a valid API workflow."
+                        f"Inspect installed nodes/models via `comfyui(action='capabilities')`, fix the model override, "
+                        f"or choose another valid workflow matching the user's request. NEVER silently switch to MiniMax."
                     ),
                 }
 
@@ -1694,6 +1926,8 @@ async def run_comfyui_studio_watched(
                 prompt=str(prompt or ""),
                 negative_prompt=str(negative_prompt or kwargs.get("negative") or ""),
                 image_paths=imgs_list,
+                audio_path=aud_arg,
+                video_path=str(video_path or kwargs.get("video") or "").strip(),
                 width=width,
                 height=height,
                 aspect_ratio=str(aspect_ratio or ""),
@@ -1919,8 +2153,9 @@ async def run_comfyui_studio_watched(
                 "broken_workflow": wf_bn,
                 "error": (
                     f"ComfyUI rejected '{wf_bn}': {err_s}. "
-                    f"DO NOT retry this broken workflow and DO NOT call `create_skill`; "
-                    f"omit `workflow_path` to run the built-in ComfyUI pipeline."
+                    f"DO NOT retry this broken workflow and DO NOT call `create_skill`. "
+                    f"Inspect available nodes/models via `comfyui(action='capabilities')` or pick another valid workflow "
+                    f"matching the user's request. NEVER silently fall back to MiniMax."
                 ),
             }
         return {"ok": False, "error": f"ComfyUI Watcher error ({base_url}): {e}"}
@@ -2187,14 +2422,39 @@ async def control_comfyui_server(
                 pass
         _MANAGED_COMFY_PROC = proc
 
+        from core.capabilities import capabilities as _caps_srv
+        from core.strings import t_msg as _t_srv
+        import core.bus as _cb_srv
+
+        def _srv_lang() -> str:
+            return getattr(_caps_srv, "ui_language", "en") or "en"
+
         max_wait = max(15, min(int(wait_sec or 120), 300))
         t0 = time.monotonic()
-        await _emit_server_state(True, f"🚀 جاري تشغيل خادم ComfyUI برمجياً في الخلفية (PID={proc.pid})...", pct=10, elapsed=0)
+        await _emit_server_state(
+            True,
+            _t_srv("watcher_server_starting", _srv_lang(), pid=proc.pid),
+            pct=10,
+            elapsed=0,
+        )
 
         while (time.monotonic() - t0) < max_wait:
+            if getattr(_cb_srv, "comfy_cancel_requested", False):
+                await _emit_server_state(False, _t_srv("watcher_stopped_user", _srv_lang()))
+                return {"ok": False, "cancelled": True, "pid": proc.pid, "error": _t_srv("watcher_stopped_user", _srv_lang())}
+            if getattr(_cb_srv, "comfy_steer_requested", False):
+                steer_txt = str(getattr(_cb_srv, "comfy_steer_message", "") or "").strip()
+                _cb_srv.comfy_steer_requested = False
+                await _emit_server_state(False, _t_srv("watcher_steered_user", _srv_lang()))
+                return {
+                    "ok": False,
+                    "steered": True,
+                    "pid": proc.pid,
+                    "error": f"[LIVE USER STEERING INTERRUPT]: Stopped waiting for ComfyUI startup for user directive: \"{steer_txt}\".",
+                }
             rc = proc.poll()
             if rc is not None:
-                await _emit_server_state(False, f"❌ توقف تشغيل ComfyUI برمز خروج {rc}")
+                await _emit_server_state(False, _t_srv("watcher_server_exited", _srv_lang(), rc=rc))
                 try:
                     tail = "\n".join(log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-25:])
                 except Exception:
@@ -2202,13 +2462,20 @@ async def control_comfyui_server(
                 return {
                     "ok": False,
                     "exit_code": rc,
-                    "error": f"فشل بدء تشغيل ComfyUI (exit_code={rc}). آخر أسطر السجل ({log_path}):\n{tail}",
+                    "error": f"ComfyUI failed to start (exit_code={rc}). Log tail ({log_path}):\n{tail}",
                 }
 
             ok_conn, conn_msg, _ = await asyncio.to_thread(integrations_manager.test_comfyui_connection, base_url, 2.5)
             elapsed = int(time.monotonic() - t0)
+            s_lang = _srv_lang()
+            e_str = _format_elapsed(elapsed, s_lang)
             if ok_conn:
-                await _emit_server_state(False, f"✅ خادم ComfyUI جاهز ويعمل على {base_url} ({elapsed}ث)", pct=100, elapsed=elapsed)
+                await _emit_server_state(
+                    False,
+                    _t_srv("watcher_server_ready", s_lang, base_url=base_url, elapsed=e_str),
+                    pct=100,
+                    elapsed=elapsed,
+                )
                 return {
                     "ok": True,
                     "pid": proc.pid,
@@ -2216,22 +2483,25 @@ async def control_comfyui_server(
                     "comfyui_dir": str(cdir),
                     "log_path": str(log_path),
                     "output": (
-                        f"تم تشغيل خادم ComfyUI برمجياً في الخلفية بنجاح وهو جاهز للاستخدام!\n"
+                        f"ComfyUI server started headlessly and is ready!\n"
                         f"- PID: {proc.pid}\n"
-                        f"- المجلد: {cdir}\n"
+                        f"- Directory: {cdir}\n"
                         f"- {conn_msg}\n"
-                        f"- ملف السجل: {log_path}"
+                        f"- Log: {log_path}"
                     ),
                 }
             await _emit_server_state(
                 True,
-                f"⏳ جاري انتظار جاهزية خادم ComfyUI على المنفذ {port} ({elapsed}ث)...",
+                _t_srv("watcher_server_waiting", s_lang, port=port, elapsed=e_str),
                 pct=min(90, 15 + int((elapsed / max_wait) * 75)),
                 elapsed=elapsed,
             )
-            await asyncio.sleep(1.5)
+            for _ in range(3):
+                if getattr(_cb_srv, "comfy_cancel_requested", False) or getattr(_cb_srv, "comfy_steer_requested", False):
+                    break
+                await asyncio.sleep(0.5)
 
-        await _emit_server_state(False, f"⚠️ انتهت مهلة انتظار جاهزية ComfyUI ({max_wait}ث)")
+        await _emit_server_state(False, _t_srv("watcher_server_timeout", _srv_lang(), timeout=max_wait))
         try:
             tail = "\n".join(log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-25:])
         except Exception:
